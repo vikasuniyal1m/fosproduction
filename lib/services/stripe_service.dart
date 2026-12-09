@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import '../services/api_service.dart';
 import '../services/api_endpoints.dart';
 import '../utils/app_colors.dart';
+import '../utils/stripe_test_config.dart';
 
 /// Stripe Payment Service
 /// Handles all Stripe payment operations
@@ -27,14 +28,23 @@ class StripeService {
     required int orderId,
     required double amount,
     String currency = 'usd',
+    String? couponCode,
+    String? purpose,
+    List<Map<String, dynamic>>? items,
+    String? idempotencyKey,
   }) async {
     try {
       final response = await _apiService.post(
         ApiEndpoints.stripeCreateIntent,
         data: {
           'order_id': orderId,
+          // Server recomputes the total; this amount must match or the server returns 409.
           'amount': amount,
           'currency': currency,
+          if (couponCode != null) 'coupon_code': couponCode,
+          if (purpose != null) 'purpose': purpose,
+          if (items != null) 'items': items,
+          if (idempotencyKey != null && idempotencyKey.isNotEmpty) 'idempotency_key': idempotencyKey,
         },
       );
       
@@ -226,21 +236,38 @@ class StripeService {
       log('[StripeService] Merchant Display Name: ${merchantDisplayName ?? "FOS Productions"}');
       log('[StripeService] Customer Email: ${customerEmail ?? "Not provided"}');
       
-      // Prepare billing details if customer email is provided and billingDetails are not already set
-      BillingDetails? finalBillingDetails = billingDetails;
-      if (customerEmail != null && customerEmail.isNotEmpty && finalBillingDetails == null) {
-        finalBillingDetails = BillingDetails(
-          email: customerEmail,
-        );
+      // Billing: optional US test override (see StripeTestConfig), else email-only.
+      BillingDetails? finalBillingDetails = billingDetails ??
+          StripeTestConfig.usBillingDetails(email: customerEmail);
+      if (finalBillingDetails == null &&
+          customerEmail != null &&
+          customerEmail.isNotEmpty) {
+        finalBillingDetails = BillingDetails(email: customerEmail);
         debugPrint('[StripeService] Using customer email: $customerEmail');
+      } else if (StripeTestConfig.forceUsBilling) {
+        debugPrint('[StripeService] Using US billing override for method preview');
       }
 
       debugPrint('[StripeService] About to call Stripe.instance.initPaymentSheet...');
       log('[StripeService] Calling Stripe.instance.initPaymentSheet...');
       
-      // Set merchant identifier for Apple Pay
+      // Apple Pay merchant ID (replace with real ID from Apple Developer when ready)
       Stripe.merchantIdentifier = 'merchant.com.test';
       await Stripe.instance.applySettings();
+
+      // Always production Google Pay (app uses release signing for debug + release).
+      const useGooglePayTestEnv = false;
+      if (!GetPlatform.isIOS) {
+        final supported = await Stripe.instance.isPlatformPaySupported(
+          googlePay: const IsGooglePaySupportedParams(
+            testEnv: useGooglePayTestEnv,
+          ),
+        );
+        debugPrint(
+          '[StripeService] Google Pay supported=$supported testEnv=$useGooglePayTestEnv',
+        );
+        log('[StripeService] Google Pay supported=$supported testEnv=$useGooglePayTestEnv');
+      }
       
       await Stripe.instance.initPaymentSheet(
         paymentSheetParameters: SetupPaymentSheetParameters(
@@ -251,12 +278,18 @@ class StripeService {
           allowsDelayedPaymentMethods: true,
           returnURL: 'com.fruitsofspirit.ecommerce://stripe-redirect',
           style: ThemeMode.system,
-          // Only enable Google Pay on Android to prevent iOS conflicts
-          googlePay: GetPlatform.isIOS ? null : const PaymentSheetGooglePay(
-            merchantCountryCode: 'US',
-            testEnv: true,
-            currencyCode: 'USD',
-          ),
+          applePay: GetPlatform.isIOS
+              ? const PaymentSheetApplePay(
+                  merchantCountryCode: 'US',
+                )
+              : null,
+          googlePay: GetPlatform.isIOS
+              ? null
+              : const PaymentSheetGooglePay(
+                  merchantCountryCode: 'US',
+                  testEnv: useGooglePayTestEnv,
+                  currencyCode: 'USD',
+                ),
           appearance: const PaymentSheetAppearance(
             colors: PaymentSheetAppearanceColors(
               primary: AppColors.primary,

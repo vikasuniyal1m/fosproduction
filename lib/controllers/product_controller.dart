@@ -8,6 +8,7 @@ import '../services/api_endpoints.dart';
 import '../utils/app_colors.dart';
 import '../utils/cache_manager.dart';
 import '../utils/data_cache.dart';
+import '../utils/image_cache_service.dart';
 import '../utils/product_details_navigation.dart';
 import '../utils/digital_product_type.dart';
 import '../routes/app_routes.dart';
@@ -40,6 +41,10 @@ class ProductController extends GetxController {
 
   final RxList<Map<String, dynamic>> reviews = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> relatedProducts = <Map<String, dynamic>>[].obs;
+  final RxBool isLoadingReviews = false.obs;
+  final RxBool isLoadingRelated = false.obs;
+  final RxBool reviewsLoaded = false.obs;
+  final RxBool relatedLoaded = false.obs;
 
   /// Digital product: has user paid for this product (lifetime download access)?
   final RxBool digitalHasPurchased = false.obs;
@@ -55,6 +60,9 @@ class ProductController extends GetxController {
   int? _digitalPreviewProductId;
   Future<void>? _digitalMediaLoadFuture;
   int? _digitalMediaLoadProductId;
+  /// Monotonic token incremented on every product switch — drops stale responses.
+  int _activeRequestToken = 0;
+  int? _activeProductId;
 
   @override
   void onInit() {
@@ -111,13 +119,14 @@ class ProductController extends GetxController {
         if (_currentProductId() == productId && playbackVideoUrl == url) {
           MediaPreviewPool.instance.releaseVideo(url);
         }
-        return controller;
-      }),
+      }, onError: (_) {}),
     );
   }
 
   /// Instant UI from cache/list preview, then silent API refresh.
   void openProduct(int productId, {Map<String, dynamic>? preview}) {
+    _activeRequestToken++;
+    _activeProductId = productId;
     if (_isSameProductId(product?['id'], productId) && product != null) {
       isLoading.value = false;
       _applyPurchaseStateFromCache(productId);
@@ -137,15 +146,22 @@ class ProductController extends GetxController {
     selectedImageIndex.value = 0;
     selectedStickerIndex.value = 0;
     quantity.value = 1;
+    // Soft switch: keep UI calm — no spinner spam while secondary data catches up
     reviews.clear();
     relatedProducts.clear();
+    reviewsLoaded.value = false;
+    relatedLoaded.value = false;
+    isLoadingReviews.value = false;
+    isLoadingRelated.value = false;
     _clearDigitalPreviewForSwitch();
 
     // Purchase state from local map / detail cache — never flash "Buy" if already owned
     _applyPurchaseStateFromCache(productId);
 
     if (instant != null) {
+      // Show page immediately from preview/cache — backend fills in silently
       product = instant;
+      isLoading.value = false;
       if (preview != null) {
         isFavorite.value = preview['isFavorite'] == true;
       }
@@ -158,10 +174,15 @@ class ProductController extends GetxController {
       }
       _seedVideoPreviewFromProduct(productId);
       _prefetchVideoInBackground();
-      isLoading.value = false;
     } else {
       product = null;
       isLoading.value = true;
+    }
+
+    final cacheKey = DataCache.productDetail(productId);
+    if (cached != null && DataCache.isFresh(cacheKey, const Duration(minutes: 3))) {
+      // Fresh cache — skip redundant API call (Flipkart-style instant open)
+      return;
     }
 
     loadProductDetails(productId, silent: product != null);
@@ -222,11 +243,13 @@ class ProductController extends GetxController {
       reviews.value = (cached['reviews'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+      reviewsLoaded.value = true;
     }
     if (cached['relatedProducts'] is List) {
       relatedProducts.value = (cached['relatedProducts'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+      relatedLoaded.value = true;
     }
     isFavorite.value = cached['isFavorite'] == true;
 
@@ -275,6 +298,9 @@ class ProductController extends GetxController {
 
   /// Load full product details from API (silent when preview/cache already shown).
   Future<void> loadProductDetails(int productId, {bool silent = false}) async {
+    final reqToken = _activeRequestToken;
+    // Never flip full-page loader once preview/cache is on screen
+    if (product != null) silent = true;
     if (!silent) {
       _applyCachedProduct(productId);
       if (product == null) {
@@ -287,6 +313,10 @@ class ProductController extends GetxController {
         ApiEndpoints.productDetails,
         queryParameters: {'id': productId.toString()},
       );
+      // User already switched to another product — ignore stale response
+      if (reqToken != _activeRequestToken || _activeProductId != productId) {
+        return;
+      }
       final data = ApiService.handleResponse(response);
       
       // Format product data
@@ -437,12 +467,17 @@ class ProductController extends GetxController {
       }
 
       unawaited(_saveProductCache(productId));
+      if (product != null) {
+        ImageCacheService.prefetchProduct(product);
+      }
     } catch (e) {
       if (!silent && product == null) {
         ApiService.showErrorSnackbar(e);
       }
     } finally {
-      isLoading.value = false;
+      if (reqToken == _activeRequestToken) {
+        isLoading.value = false;
+      }
     }
   }
 
@@ -733,8 +768,11 @@ class ProductController extends GetxController {
     return url.replaceFirst('.comapi', '.com/api');
   }
 
-  /// Load reviews
+  /// Load reviews (soft — never blocks product page)
   Future<void> loadReviews(int productId) async {
+    final reqToken = _activeRequestToken;
+    final soft = reviews.isNotEmpty;
+    if (!soft) isLoadingReviews.value = true;
     try {
       // Check if user is logged in
       final token = CacheManager.getUserToken();
@@ -748,6 +786,9 @@ class ProductController extends GetxController {
           'limit': '20',
         },
       );
+      if (reqToken != _activeRequestToken || _activeProductId != productId) {
+        return;
+      }
       
       print('[LoadReviews] API Response status: ${response.statusCode}');
       print('[LoadReviews] API Response data type: ${response.data.runtimeType}');
@@ -766,7 +807,7 @@ class ProductController extends GetxController {
         reviews.refresh();
         return;
       }
-      
+
       // Convert List<dynamic> to List<Map<String, dynamic>>
       final List<Map<String, dynamic>> formattedReviews = [];
       
@@ -839,6 +880,11 @@ class ProductController extends GetxController {
       print('Error loading reviews: $e');
       reviews.value = [];
       reviews.refresh(); // Force UI update even on error
+    } finally {
+      if (reqToken == _activeRequestToken) {
+        isLoadingReviews.value = false;
+        reviewsLoaded.value = true;
+      }
     }
   }
   
@@ -888,8 +934,11 @@ class ProductController extends GetxController {
     }
   }
   
-  /// Load related products
+  /// Load related products (soft — never blocks product page)
   Future<void> loadRelatedProducts(int categoryId, int excludeProductId) async {
+    final reqToken = _activeRequestToken;
+    final soft = relatedProducts.isNotEmpty;
+    if (!soft) isLoadingRelated.value = true;
     try {
       final response = await _apiService.get(
         ApiEndpoints.productsList,
@@ -899,6 +948,9 @@ class ProductController extends GetxController {
           'exclude_id': excludeProductId.toString(),
         },
       );
+      if (reqToken != _activeRequestToken || _activeProductId != excludeProductId) {
+        return;
+      }
       final data = ApiService.handleResponse(response);
       final productsList = data['products'] ?? [];
       
@@ -910,7 +962,14 @@ class ProductController extends GetxController {
         'rating': double.tryParse(p['rating']?.toString() ?? '0') ?? 0.0,
       }).toList();
     } catch (e) {
-      relatedProducts.value = [];
+      if (reqToken == _activeRequestToken) {
+        relatedProducts.value = [];
+      }
+    } finally {
+      if (reqToken == _activeRequestToken) {
+        isLoadingRelated.value = false;
+        relatedLoaded.value = true;
+      }
     }
   }
   

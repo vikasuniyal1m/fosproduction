@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../utils/screen_size.dart';
 import '../../utils/app_colors.dart';
@@ -6,23 +7,46 @@ import '../../utils/getx_registry.dart';
 import '../../widgets/loading_widget.dart';
 import '../../routes/app_routes.dart';
 
-/// New Password Screen
-/// Screen for entering reset token and new password
-class NewPasswordScreen extends StatelessWidget {
+/// New Password Screen — enter OTP from email + new password
+class NewPasswordScreen extends StatefulWidget {
   final String? token;
-  
+
   const NewPasswordScreen({super.key, this.token});
-  
+
+  @override
+  State<NewPasswordScreen> createState() => _NewPasswordScreenState();
+}
+
+class _NewPasswordScreenState extends State<NewPasswordScreen> {
+  late final TextEditingController _otpController;
+  late final TextEditingController _passwordController;
+  late final TextEditingController _confirmController;
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = GetXRegistry.auth();
+    // Never lock the field — user types OTP from email.
+    // Ignore auto-passed API token so field stays empty & editable.
+    controller.resetToken.value = '';
+    _otpController = TextEditingController();
+    _passwordController = TextEditingController();
+    _confirmController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _otpController.dispose();
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     ScreenSize.init(context);
     final controller = GetXRegistry.auth();
-    
-    // Set token if provided
-    if (token != null && token!.isNotEmpty) {
-      controller.resetToken.value = token!;
-    }
-    
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -30,373 +54,355 @@ class NewPasswordScreen extends StatelessWidget {
         elevation: 0,
         leading: IconButton(
           icon: Icon(
-            Icons.arrow_back, 
+            Icons.arrow_back,
             color: Colors.black,
-            size: ScreenSize.isLargeTablet ? ScreenSize.textMedium * 2 : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconSmall),
+            size: ScreenSize.isLargeTablet
+                ? ScreenSize.textMedium * 2
+                : (ScreenSize.isSmallTablet
+                    ? ScreenSize.iconMedium
+                    : ScreenSize.iconSmall),
           ),
           onPressed: () => Get.back(),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(ScreenSize.isLargeTablet ? ScreenSize.paddingMedium : (ScreenSize.isSmallTablet ? ScreenSize.paddingExtraLarge : ScreenSize.spacingSmall)),
+          padding: EdgeInsets.all(ScreenSize.isLargeTablet
+              ? ScreenSize.paddingMedium
+              : (ScreenSize.isSmallTablet
+                  ? ScreenSize.paddingExtraLarge
+                  : ScreenSize.spacingSmall)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingHuge : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingSmall)),
-              
-              // Logo/App Name - Bigger size for better visibility
+              SizedBox(
+                  height: ScreenSize.isLargeTablet
+                      ? ScreenSize.spacingHuge
+                      : (ScreenSize.isSmallTablet
+                          ? ScreenSize.spacingExtraLarge
+                          : ScreenSize.spacingSmall)),
               Center(
                 child: Image.asset(
                   'assets/images/fos_logo.jpg',
-                  width: ScreenSize.isLargeTablet ? ScreenSize.widthPercent(40) : (ScreenSize.isSmallTablet ? ScreenSize.widthPercent(50) : ScreenSize.widthPercent(60)),
-                  height: ScreenSize.isLargeTablet ? ScreenSize.widthPercent(40) : (ScreenSize.isSmallTablet ? ScreenSize.widthPercent(50) : ScreenSize.widthPercent(60)),
+                  height: ScreenSize.isLargeTablet
+                      ? 120
+                      : (ScreenSize.isSmallTablet ? 100 : 80),
                   fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Icon(
-                      Icons.lock_outline,
-                      size: ScreenSize.isLargeTablet ? ScreenSize.iconExtraLarge * 4 : (ScreenSize.isSmallTablet ? ScreenSize.iconExtraLarge * 3.5 : ScreenSize.iconExtraLarge * 3),
-                      color: const Color(0xFF0B5306), // Green color
-                    );
-                  },
+                  errorBuilder: (_, __, ___) => Icon(
+                    Icons.shopping_bag,
+                    size: 60,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
-              SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingHuge : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingLarge)),
-              
+              SizedBox(
+                  height: ScreenSize.isLargeTablet
+                      ? ScreenSize.spacingLarge
+                      : ScreenSize.spacingMedium),
               Text(
-                'Set New Password',
+                'Reset Password',
                 style: TextStyle(
-                  fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingHuge * 2.2 : (ScreenSize.isSmallTablet ? ScreenSize.headingHuge * 1.5 : ScreenSize.headingExtraLarge),
+                  fontSize: ScreenSize.isLargeTablet
+                      ? ScreenSize.headingLarge * 1.4
+                      : (ScreenSize.isSmallTablet
+                          ? ScreenSize.headingLarge
+                          : ScreenSize.headingMedium),
                   fontWeight: FontWeight.bold,
-                  color: Colors.black, // Black matching onboarding
+                  color: Colors.black,
                 ),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingLarge : (ScreenSize.isSmallTablet ? ScreenSize.spacingMedium : ScreenSize.spacingSmall)),
-              
+              SizedBox(
+                  height: ScreenSize.isLargeTablet
+                      ? ScreenSize.spacingLarge
+                      : (ScreenSize.isSmallTablet
+                          ? ScreenSize.spacingMedium
+                          : ScreenSize.spacingSmall)),
               Text(
-                'Enter your reset token and new password',
+                'Enter the 6-digit OTP from your email and a new password',
                 style: TextStyle(
-                  fontSize: ScreenSize.isLargeTablet ? ScreenSize.textExtraLarge * 2.2 : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 1.6 : ScreenSize.textLarge),
-                  color: Colors.grey[600], // Gray matching onboarding
+                  fontSize: ScreenSize.isLargeTablet
+                      ? ScreenSize.textExtraLarge * 2.2
+                      : (ScreenSize.isSmallTablet
+                          ? ScreenSize.textExtraLarge * 1.6
+                          : ScreenSize.textLarge),
+                  color: Colors.grey[600],
                 ),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingHuge : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingSmall)),
-              
-              // General error message
+              SizedBox(
+                  height: ScreenSize.isLargeTablet
+                      ? ScreenSize.spacingHuge
+                      : (ScreenSize.isSmallTablet
+                          ? ScreenSize.spacingExtraLarge
+                          : ScreenSize.spacingSmall)),
               Obx(() => controller.resetGeneralError.value.isNotEmpty
                   ? Container(
-                      padding: EdgeInsets.all(ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingSmall)),
-                      margin: EdgeInsets.only(bottom: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingSmall)),
+                      padding: EdgeInsets.all(ScreenSize.spacingSmall),
+                      margin: EdgeInsets.only(bottom: ScreenSize.spacingSmall),
                       decoration: BoxDecoration(
                         color: AppColors.errorLight,
-                        borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
+                        borderRadius:
+                            BorderRadius.circular(ScreenSize.inputBorderRadius),
                         border: Border.all(color: AppColors.error),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.error_outline, color: AppColors.error, size: ScreenSize.isLargeTablet ? ScreenSize.iconMedium : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconSmall)),
+                          Icon(Icons.error_outline,
+                              color: AppColors.error,
+                              size: ScreenSize.iconSmall),
                           SizedBox(width: ScreenSize.spacingSmall),
                           Expanded(
                             child: Text(
                               controller.resetGeneralError.value,
                               style: TextStyle(
                                 color: AppColors.error,
-                                fontSize: ScreenSize.isLargeTablet ? ScreenSize.textExtraLarge : (ScreenSize.isSmallTablet ? ScreenSize.textLarge : ScreenSize.textSmall),
+                                fontSize: ScreenSize.textSmall,
                               ),
                             ),
                           ),
                         ],
                       ),
                     )
-                  : SizedBox.shrink()),
-              
-              // Reset Token field
-              Obx(() => TextField(
-                onChanged: (value) {
-                  controller.resetToken.value = value;
-                  controller.resetTokenError.value = '';
-                  controller.resetGeneralError.value = '';
-                },
-                style: TextStyle(
-                  fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 2 : ScreenSize.textMedium),
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Reset Token',
-                  labelStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.headingLarge * 1.6 : ScreenSize.textMedium),
-                    color: controller.resetTokenError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
+                  : const SizedBox.shrink()),
+
+              // OTP — always editable, stable controller (no Obx wrap on field)
+              Obx(() {
+                final hasError = controller.resetTokenError.value.isNotEmpty;
+                return TextField(
+                  controller: _otpController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (value) {
+                    controller.resetToken.value = value;
+                    controller.resetTokenError.value = '';
+                    controller.resetGeneralError.value = '';
+                  },
+                  style: TextStyle(fontSize: ScreenSize.textMedium),
+                  decoration: InputDecoration(
+                    labelText: 'OTP',
+                    counterText: '',
+                    labelStyle: TextStyle(
+                      fontSize: ScreenSize.textMedium,
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
+                    ),
+                    floatingLabelStyle: TextStyle(
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
+                    ),
+                    hintText: '6-digit OTP from email',
+                    hintStyle: TextStyle(fontSize: ScreenSize.textMedium),
+                    prefixIcon: Icon(Icons.pin_outlined,
+                        color: Colors.grey[600], size: ScreenSize.iconMedium),
+                    border: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: const BorderSide(
+                          color: Color(0xFF0B5306), width: 2),
+                    ),
                   ),
-                  floatingLabelStyle: TextStyle(
-                    color: controller.resetTokenError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
-                  ),
-                  hintText: 'Enter reset token from email',
-                  hintStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.textLarge : ScreenSize.textMedium),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.vpn_key_outlined, 
-                    color: Colors.grey[600],
-                    size: ScreenSize.isLargeTablet ? ScreenSize.iconSmall : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconMedium),
-                  ),
-                  contentPadding: ScreenSize.isLargeTablet 
-                      ? EdgeInsets.symmetric(vertical: ScreenSize.spacingExtraSmall, horizontal: ScreenSize.paddingLarge)
-                      : (ScreenSize.isSmallTablet 
-                          ? EdgeInsets.symmetric(vertical: ScreenSize.spacingLarge * 2, horizontal: ScreenSize.paddingMedium)
-                          : null),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: const BorderSide(color: Color(0xFF0B5306), width: 2), // Green matching login/signup
-                  ),
-                ),
-                readOnly: token != null && token!.isNotEmpty,
-              )),
-              
-              // Token error
+                );
+              }),
               Obx(() => controller.resetTokenError.value.isNotEmpty
                   ? Padding(
                       padding: EdgeInsets.only(
-                        top: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingExtraSmall), 
-                        left: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingSmall),
-                      ),
+                          top: ScreenSize.spacingExtraSmall,
+                          left: ScreenSize.spacingSmall),
                       child: Text(
                         controller.resetTokenError.value,
                         style: TextStyle(
                           color: AppColors.error,
-                          fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge * 2 : (ScreenSize.isSmallTablet ? ScreenSize.textMedium : ScreenSize.textSmall),
+                          fontSize: ScreenSize.textSmall,
                         ),
                       ),
                     )
-                  : SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingSmall))),
-              
-              // New Password field
-              Obx(() => TextField(
-                onChanged: (value) {
-                  controller.newPassword.value = value;
-                  controller.resetPasswordError.value = '';
-                  controller.resetGeneralError.value = '';
-                },
-                style: TextStyle(
-                  fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 2 : ScreenSize.textMedium),
-                ),
-                obscureText: !controller.isPasswordVisible.value,
-                decoration: InputDecoration(
-                  labelText: 'New Password',
-                  labelStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.headingLarge * 1.6 : ScreenSize.textMedium),
-                    color: controller.resetPasswordError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
-                  ),
-                  floatingLabelStyle: TextStyle(
-                    color: controller.resetPasswordError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
-                  ),
-                  hintText: 'Enter new password',
-                  hintStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.textLarge : ScreenSize.textMedium),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.lock_outlined, 
-                    color: Colors.grey[600],
-                    size: ScreenSize.isLargeTablet ? ScreenSize.iconSmall : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconMedium),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      controller.isPasswordVisible.value
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: Colors.grey[600],
-                      size: ScreenSize.isLargeTablet ? ScreenSize.iconSmall : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconSmall),
+                  : SizedBox(height: ScreenSize.spacingSmall)),
+
+              Obx(() {
+                final hasError =
+                    controller.resetPasswordError.value.isNotEmpty;
+                return TextField(
+                  controller: _passwordController,
+                  obscureText: !controller.isPasswordVisible.value,
+                  onChanged: (value) {
+                    controller.newPassword.value = value;
+                    controller.resetPasswordError.value = '';
+                    controller.resetGeneralError.value = '';
+                  },
+                  style: TextStyle(fontSize: ScreenSize.textMedium),
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    labelStyle: TextStyle(
+                      fontSize: ScreenSize.textMedium,
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
                     ),
-                    onPressed: () {
-                      controller.isPasswordVisible.value = !controller.isPasswordVisible.value;
-                    },
+                    floatingLabelStyle: TextStyle(
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
+                    ),
+                    hintText: 'Enter new password',
+                    prefixIcon: Icon(Icons.lock_outlined,
+                        color: Colors.grey[600], size: ScreenSize.iconMedium),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        controller.isPasswordVisible.value
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: Colors.grey[600],
+                        size: ScreenSize.iconSmall,
+                      ),
+                      onPressed: () {
+                        controller.isPasswordVisible.value =
+                            !controller.isPasswordVisible.value;
+                      },
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: const BorderSide(
+                          color: Color(0xFF0B5306), width: 2),
+                    ),
                   ),
-                  contentPadding: ScreenSize.isLargeTablet 
-                      ? EdgeInsets.symmetric(vertical: ScreenSize.spacingExtraSmall, horizontal: ScreenSize.paddingLarge)
-                      : (ScreenSize.isSmallTablet 
-                          ? EdgeInsets.symmetric(vertical: ScreenSize.spacingLarge * 2, horizontal: ScreenSize.paddingMedium)
-                          : null),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: const BorderSide(color: Color(0xFF0B5306), width: 2), // Green matching login/signup
-                  ),
-                ),
-              )),
-              
-              // Password error
+                );
+              }),
               Obx(() => controller.resetPasswordError.value.isNotEmpty
                   ? Padding(
                       padding: EdgeInsets.only(
-                        top: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingExtraSmall), 
-                        left: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingSmall),
-                      ),
+                          top: ScreenSize.spacingExtraSmall,
+                          left: ScreenSize.spacingSmall),
                       child: Text(
                         controller.resetPasswordError.value,
                         style: TextStyle(
                           color: AppColors.error,
-                          fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge * 2 : (ScreenSize.isSmallTablet ? ScreenSize.textMedium : ScreenSize.textSmall),
+                          fontSize: ScreenSize.textSmall,
                         ),
                       ),
                     )
-                  : SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingSmall))),
-              
-              // Confirm Password field
-              Obx(() => TextField(
-                onChanged: (value) {
-                  controller.resetConfirmPassword.value = value;
-                  controller.resetConfirmPasswordError.value = '';
-                  controller.resetGeneralError.value = '';
-                },
-                style: TextStyle(
-                  fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 2 : ScreenSize.textMedium),
-                ),
-                obscureText: !controller.isPasswordVisible.value,
-                decoration: InputDecoration(
-                  labelText: 'Confirm Password',
-                  labelStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.headingLarge * 1.6 : ScreenSize.textMedium),
-                    color: controller.resetConfirmPasswordError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
-                  ),
-                  floatingLabelStyle: TextStyle(
-                    color: controller.resetConfirmPasswordError.value.isNotEmpty ? Colors.red : const Color(0xFF0B5306), // Green when no error, red only on error
-                  ),
-                  hintText: 'Confirm new password',
-                  hintStyle: TextStyle(
-                    fontSize: ScreenSize.isLargeTablet ? ScreenSize.headingMedium : (ScreenSize.isSmallTablet ? ScreenSize.textLarge : ScreenSize.textMedium),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.lock_outlined, 
-                    color: Colors.grey[600],
-                    size: ScreenSize.isLargeTablet ? ScreenSize.iconSmall : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconMedium),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      controller.isPasswordVisible.value
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: Colors.grey[600],
-                      size: ScreenSize.isLargeTablet ? ScreenSize.iconSmall : (ScreenSize.isSmallTablet ? ScreenSize.iconMedium : ScreenSize.iconSmall),
+                  : SizedBox(height: ScreenSize.spacingSmall)),
+
+              Obx(() {
+                final hasError =
+                    controller.resetConfirmPasswordError.value.isNotEmpty;
+                return TextField(
+                  controller: _confirmController,
+                  obscureText: !controller.isPasswordVisible.value,
+                  onChanged: (value) {
+                    controller.resetConfirmPassword.value = value;
+                    controller.resetConfirmPasswordError.value = '';
+                    controller.resetGeneralError.value = '';
+                  },
+                  style: TextStyle(fontSize: ScreenSize.textMedium),
+                  decoration: InputDecoration(
+                    labelText: 'Confirm Password',
+                    labelStyle: TextStyle(
+                      fontSize: ScreenSize.textMedium,
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
                     ),
-                    onPressed: () {
-                      controller.isPasswordVisible.value = !controller.isPasswordVisible.value;
-                    },
+                    floatingLabelStyle: TextStyle(
+                      color: hasError ? Colors.red : const Color(0xFF0B5306),
+                    ),
+                    hintText: 'Confirm new password',
+                    prefixIcon: Icon(Icons.lock_outlined,
+                        color: Colors.grey[600], size: ScreenSize.iconMedium),
+                    border: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(ScreenSize.inputBorderRadius),
+                      borderSide: const BorderSide(
+                          color: Color(0xFF0B5306), width: 2),
+                    ),
                   ),
-                  contentPadding: ScreenSize.isLargeTablet 
-                      ? EdgeInsets.symmetric(vertical: ScreenSize.spacingExtraSmall, horizontal: ScreenSize.paddingLarge)
-                      : (ScreenSize.isSmallTablet 
-                          ? EdgeInsets.symmetric(vertical: ScreenSize.spacingLarge * 2, horizontal: ScreenSize.paddingMedium)
-                          : null),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ScreenSize.inputBorderRadius),
-                    borderSide: const BorderSide(color: Color(0xFF0B5306), width: 2), // Green matching login/signup
-                  ),
-                ),
-              )),
-              
-              // Confirm password error
+                );
+              }),
               Obx(() => controller.resetConfirmPasswordError.value.isNotEmpty
                   ? Padding(
                       padding: EdgeInsets.only(
-                        top: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingExtraSmall), 
-                        left: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingSmall : ScreenSize.spacingSmall),
-                      ),
+                          top: ScreenSize.spacingExtraSmall,
+                          left: ScreenSize.spacingSmall),
                       child: Text(
                         controller.resetConfirmPasswordError.value,
                         style: TextStyle(
                           color: AppColors.error,
-                          fontSize: ScreenSize.isLargeTablet ? ScreenSize.textLarge * 2 : (ScreenSize.isSmallTablet ? ScreenSize.textMedium : ScreenSize.textSmall),
+                          fontSize: ScreenSize.textSmall,
                         ),
                       ),
                     )
-                  : SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingMedium : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingSmall))),
-              
-              // Reset password button
+                  : SizedBox(height: ScreenSize.spacingSmall)),
+
               Obx(() => SizedBox(
-                width: double.infinity,
-                height: ScreenSize.isLargeTablet ? ScreenSize.buttonPaddingVertical * 5 : (ScreenSize.isSmallTablet ? ScreenSize.buttonPaddingVertical * 9 : ScreenSize.buttonHeightMedium),
-                child: ElevatedButton(
-                  onPressed: controller.isResetPasswordLoading.value ? null : () {
-                    controller.resetPassword();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0B5306), // Green matching login/signup
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(ScreenSize.buttonBorderRadius),
-                    ),
-                    elevation: 0,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: ScreenSize.buttonPaddingHorizontal,
-                      vertical: ScreenSize.buttonPaddingVertical,
-                    ),
-                  ),
-                  child: ButtonLoading(
-                    isLoading: controller.isResetPasswordLoading.value,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Reset Password',
-                        style: TextStyle(
-                          fontSize: ScreenSize.isLargeTablet ? ScreenSize.textExtraLarge * 3 : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 2.2 : ScreenSize.textMedium),
-                          fontWeight: FontWeight.w600,
+                    width: double.infinity,
+                    height: ScreenSize.buttonHeightMedium,
+                    child: ElevatedButton(
+                      onPressed: controller.isResetPasswordLoading.value
+                          ? null
+                          : () {
+                              controller.resetToken.value =
+                                  _otpController.text.trim();
+                              controller.newPassword.value =
+                                  _passwordController.text;
+                              controller.resetConfirmPassword.value =
+                                  _confirmController.text;
+                              controller.resetPassword();
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0B5306),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                              ScreenSize.buttonBorderRadius),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
+                        elevation: 0,
+                      ),
+                      child: ButtonLoading(
+                        isLoading: controller.isResetPasswordLoading.value,
+                        child: Text(
+                          'Reset Password',
+                          style: TextStyle(
+                            fontSize: ScreenSize.textMedium,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
+                  )),
+              SizedBox(height: ScreenSize.spacingMedium),
+              TextButton(
+                onPressed: () => Get.offNamed(AppRoutes.login),
+                child: Text(
+                  'Back to Login',
+                  style: TextStyle(
+                    color: const Color(0xFF0B5306),
+                    fontSize: ScreenSize.textMedium,
                   ),
                 ),
-              )),
-              SizedBox(height: ScreenSize.isLargeTablet ? ScreenSize.spacingHuge * 1.5 : (ScreenSize.isSmallTablet ? ScreenSize.spacingExtraLarge : ScreenSize.spacingMedium)),
-              
-              // Back to login
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Remember your password? ',
-                    style: TextStyle(
-                      fontSize: ScreenSize.isLargeTablet ? ScreenSize.textExtraLarge : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 1.8 : ScreenSize.textSmall),
-                      color: Colors.grey[600], // Gray matching onboarding
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => AppRoutes.toLogin(),
-                    child: Text(
-                      'Login',
-                      style: TextStyle(
-                        fontSize: ScreenSize.isLargeTablet ? ScreenSize.textExtraLarge : (ScreenSize.isSmallTablet ? ScreenSize.textExtraLarge * 1.8 : ScreenSize.textSmall),
-                        color: const Color(0xFF0B5306), // Green matching login/signup
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -405,4 +411,3 @@ class NewPasswordScreen extends StatelessWidget {
     );
   }
 }
-

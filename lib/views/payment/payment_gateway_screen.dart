@@ -724,6 +724,19 @@ class _PaymentGatewayScreenState extends State<PaymentGatewayScreen> {
       fit: BoxFit.cover,
       width: size,
       height: size,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return Container(
+          color: AppColors.backgroundGrey,
+          child: const Center(
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
+      },
       errorBuilder: (context, error, stackTrace) => Container(
         color: AppColors.backgroundGrey,
         child: Icon(Icons.image_outlined, color: AppColors.textTertiary, size: ScreenSize.iconMedium),

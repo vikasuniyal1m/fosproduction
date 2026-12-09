@@ -9,17 +9,37 @@ import '../../widgets/product_grid_card.dart';
 import '../../utils/silent_loading.dart';
 
 /// Category Products Screen — See All / shop by category.
-class CategoryProductsScreen extends StatelessWidget {
+class CategoryProductsScreen extends StatefulWidget {
   const CategoryProductsScreen({super.key});
+
+  @override
+  State<CategoryProductsScreen> createState() => _CategoryProductsScreenState();
+}
+
+class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
+  late final CategoryProductsController controller;
+
+  @override
+  void initState() {
+    super.initState();
+    // Create once — never inside build() (avoids reload flash / lost scroll).
+    if (Get.isRegistered<CategoryProductsController>()) {
+      Get.delete<CategoryProductsController>(force: true);
+    }
+    controller = Get.put(CategoryProductsController());
+  }
+
+  @override
+  void dispose() {
+    if (Get.isRegistered<CategoryProductsController>()) {
+      Get.delete<CategoryProductsController>(force: true);
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     ScreenSize.init(context);
-
-    if (Get.isRegistered<CategoryProductsController>()) {
-      Get.delete<CategoryProductsController>();
-    }
-    final controller = Get.put(CategoryProductsController());
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -52,7 +72,7 @@ class CategoryProductsScreen extends StatelessWidget {
           hasContent: controller.products.isNotEmpty,
         );
         if (showBlockingLoader) {
-          return const LoadingWidget();
+          return const LoadingWidget(message: 'Loading products...');
         }
         if (controller.products.isEmpty) {
           return _buildEmptyState();

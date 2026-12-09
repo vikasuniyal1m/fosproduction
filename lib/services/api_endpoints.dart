@@ -72,6 +72,9 @@ class ApiEndpoints {
   static const String digitalPreview = 'products/digital_preview.php';
   static const String stickerDownload = 'stickers/download.php';
 
+  // Home aggregate
+  static const String homeFeed = 'home/feed.php';
+
   // Banners
   static const String bannersList = 'banners/list.php';
   

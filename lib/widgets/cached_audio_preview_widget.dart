@@ -53,7 +53,9 @@ class _CachedAudioPreviewWidgetState extends State<CachedAudioPreviewWidget>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _preloadImage();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _preloadImage();
+    });
     _initializeAudio();
   }
 

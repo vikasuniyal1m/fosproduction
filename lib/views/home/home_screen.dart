@@ -131,6 +131,14 @@ class HomeScreen extends StatelessWidget {
                           _buildCategoryGrid(homeController),
                           SizedBox(height: ScreenSize.sectionSpacing),
 
+                          // Apparel / Merch (physical)
+                          _buildCategoryShowcase(
+                            homeController,
+                            title: '👕 Apparel',
+                            products: homeController.apparelProducts,
+                            categoryId: 1,
+                          ),
+
                           // Digital Products
                           _buildDigitalProductsSection(homeController),
                           SizedBox(height: ScreenSize.sectionSpacing),
@@ -276,7 +284,7 @@ class HomeScreen extends StatelessWidget {
                 }
                 return const ColoredBox(
                   color: AppColors.background,
-                  child: LoadingWidget(),
+                  child: LoadingWidget(message: 'Loading store...'),
                 );
               }),
             ],
@@ -1568,7 +1576,7 @@ class HomeScreen extends StatelessWidget {
     final regularPrice = (product['price'] ?? 0.0) as num;
     final salePrice = product['sale_price'] as num?;
     final displayPrice = (salePrice ?? regularPrice).toDouble();
-    final rating = (product['rating'] ?? 0.0) as double;
+    final rating = _toDouble(product['rating']);
 
     return GestureDetector(
       key: ValueKey('home_card_${product['id']}'),
@@ -1751,8 +1759,16 @@ class HomeScreen extends StatelessWidget {
         SizedBox(
           height: ScreenSize.categorySectionHeight,
           child: Obx(() {
-            // Filter out "All" and "Stickers" for display
-            final displayCategories = controller.categories.where((cat) => cat['id'] != 0 && cat['id'] != 15).toList();
+            // Hide All, Stickers duplicate, Music (same as Audio id 12), and empty cats
+            final displayCategories = controller.categories.where((cat) {
+              final id = cat['id'];
+              final cid = id is int ? id : int.tryParse(id?.toString() ?? '') ?? 0;
+              if (cid == 0 || cid == 15 || cid == 14) return false; // Music→Audio
+              final count = cat['product_count'];
+              if (count is int && count <= 0) return false;
+              if (count is String && (int.tryParse(count) ?? 0) <= 0) return false;
+              return true;
+            }).toList();
             
             if (displayCategories.isEmpty) {
               // Show at least some default categories if API fails
@@ -1855,6 +1871,15 @@ class HomeScreen extends StatelessWidget {
                                   child: CachedNetworkImage(
                                     imageUrl: category['image'],
                                     fit: BoxFit.cover,
+                                    memCacheWidth: 200,
+                                    fadeInDuration: const Duration(milliseconds: 150),
+                                    placeholder: (context, url) => const Center(
+                                      child: SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      ),
+                                    ),
                                     errorWidget: (context, url, error) => Center(
                                       child: Text(
                                         icon,
@@ -1898,6 +1923,10 @@ class HomeScreen extends StatelessWidget {
     final name = categoryName.toLowerCase();
     if (name.contains('apparel') || name.contains('clothing') || name.contains('shirt')) {
       return '👕';
+    } else if (name.contains('audio') || name.contains('music')) {
+      return '🎵';
+    } else if (name.contains('video')) {
+      return '🎬';
     } else if (name.contains('home') || name.contains('mug')) {
       return '☕';
     } else if (name.contains('stationary') || name.contains('book') || name.contains('journal')) {
@@ -2027,80 +2056,20 @@ class HomeScreen extends StatelessWidget {
     final imageUrl = product['image'];
     final imageHeight = height ?? ScreenSize.productCardImageHeight;
 
-    // Check if image URL is valid
     if (imageUrl != null && imageUrl is String && imageUrl.isNotEmpty) {
-      // Clean the URL: remove escaped slashes and trim
       final cleanUrl = imageUrl.replaceAll('\\/', '/').trim();
-
-      return CachedNetworkImage(
-        imageUrl: cleanUrl,
+      return SizedBox(
         width: double.infinity,
         height: imageHeight,
-        fit: BoxFit.contain,
-        httpHeaders: const {
-          'Accept': 'image/*',
-        },
-        placeholder: (context, url) => Container(
-          width: double.infinity,
-          height: imageHeight,
-          color: AppColors.backgroundGrey,
-          child: Center(
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-            ),
-          ),
+        child: StableCachedImage(
+          imageUrl: cleanUrl,
+          cacheKey: 'home_${product['id']}',
+          fit: BoxFit.contain,
+          size: ImageCacheSize.card,
         ),
-        errorWidget: (context, url, error) {
-          return Image.network(
-            cleanUrl,
-            width: double.infinity,
-            height: imageHeight,
-            fit: BoxFit.contain,
-            loadingBuilder: (context, child, loadingProgress) {
-              if (loadingProgress == null) return child;
-              return Container(
-                width: double.infinity,
-                height: imageHeight,
-                color: AppColors.backgroundGrey,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    value: loadingProgress.expectedTotalBytes != null
-                        ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
-                        : null,
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                  ),
-                ),
-              );
-            },
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                width: double.infinity,
-                height: imageHeight,
-                color: AppColors.backgroundGrey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.image_not_supported, color: AppColors.textTertiary, size: ScreenSize.iconLarge),
-                    SizedBox(height: 4.h),
-                    Text(
-                      'Image not found',
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
       );
     }
 
-    // Return placeholder if no image
     return Container(
       width: double.infinity,
       height: imageHeight,
@@ -2284,9 +2253,9 @@ class HomeScreen extends StatelessWidget {
   }
   
   Widget _buildDiscountedProductCard(Map<String, dynamic> product, HomeController controller) {
-    // Get prices - API returns 'price' (regular) and 'sale_price' (discounted)
-    final regularPrice = (product['price'] ?? 0.0) as double;
-    final salePrice = (product['sale_price'] ?? 0.0) as double;
+    // Get prices - API may send int or double
+    final regularPrice = _toDouble(product['price']);
+    final salePrice = _toDouble(product['sale_price']);
     final displayPrice = salePrice > 0 ? salePrice : regularPrice;
     
     // Calculate discount percentage
@@ -2481,10 +2450,17 @@ class HomeScreen extends StatelessWidget {
     );
   }
   
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    return double.tryParse(value.toString()) ?? 0.0;
+  }
+
   Widget _buildTopRatedProductCard(Map<String, dynamic> product, HomeController controller) {
-    // Get prices
-    final regularPrice = (product['price'] ?? 0.0) as double;
-    final salePrice = (product['sale_price'] ?? 0.0) as double;
+    // Get prices (API may send int or double)
+    final regularPrice = _toDouble(product['price']);
+    final salePrice = _toDouble(product['sale_price']);
     final displayPrice = salePrice > 0 ? salePrice : regularPrice;
     
     return GestureDetector(

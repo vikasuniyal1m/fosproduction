@@ -31,6 +31,8 @@ class ProductCardImage extends StatelessWidget {
     final rawImage = product['image']?.toString().trim() ?? '';
     final imageUrl =
         rawImage.isNotEmpty ? rawImage.replaceAll('\\/', '/') : '';
+    final fullImage =
+        (product['image_full']?.toString() ?? '').replaceAll('\\/', '/');
 
     Widget image;
 
@@ -42,6 +44,8 @@ class ProductCardImage extends StatelessWidget {
               cacheKey: cacheKey,
               fit: BoxFit.contain,
               placeholderColor: _bg,
+              size: ImageCacheSize.card,
+              fallbackUrl: fullImage,
             )
           : _placeholder(Icons.sticky_note_2_outlined);
     } else if (isAudio) {
@@ -52,6 +56,7 @@ class ProductCardImage extends StatelessWidget {
               cacheKey: banner.isNotEmpty ? '${cacheKey}_banner' : cacheKey,
               fit: BoxFit.contain,
               placeholderColor: _bg,
+              size: ImageCacheSize.card,
             )
           : _placeholder(Icons.audiotrack);
     } else if (isVideo) {
@@ -62,6 +67,7 @@ class ProductCardImage extends StatelessWidget {
               cacheKey: banner.isNotEmpty ? '${cacheKey}_banner' : cacheKey,
               fit: BoxFit.contain,
               placeholderColor: _bg,
+              size: ImageCacheSize.card,
             )
           : _placeholder(Icons.videocam);
     } else {
@@ -71,6 +77,7 @@ class ProductCardImage extends StatelessWidget {
               cacheKey: cacheKey,
               fit: BoxFit.contain,
               placeholderColor: _bg,
+              size: ImageCacheSize.card,
             )
           : _placeholder(Icons.image_not_supported);
     }

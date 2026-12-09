@@ -11,7 +11,7 @@ import '../utils/product_details_navigation.dart';
 /// Cart Controller
 /// Handles cart logic and API calls
 class CartController extends GetxController {
-  final RxBool isLoading = false.obs;
+  final RxBool isLoading = true.obs;
   final RxList<Map<String, dynamic>> cartItems = <Map<String, dynamic>>[].obs;
   final RxDouble subtotal = 0.0.obs;
   final RxInt totalItems = 0.obs;
@@ -38,9 +38,10 @@ class CartController extends GetxController {
     
     // Load cached cart items for instant smooth loading
     final cached = CacheManager.getCartItems();
-    if (cached != null) {
+    if (cached != null && cached.isNotEmpty) {
       cartItems.value = cached;
       _calculateCartSummaryFromCache();
+      isLoading.value = false; // Cache ready — no empty flash
     }
     
     // Only load cart if user is logged in

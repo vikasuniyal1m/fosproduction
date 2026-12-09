@@ -11,6 +11,26 @@ import '../watch_faces/watch_face_product_ids.dart';
 /// Manages checkout state and order creation
 class CheckoutController extends GetxController {
   final ApiService _apiService = ApiService();
+
+  static int toInt(dynamic value, {int fallback = 0}) {
+    if (value == null) return fallback;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    return int.tryParse(value.toString()) ?? fallback;
+  }
+
+  static double toDouble(dynamic value, {double fallback = 0.0}) {
+    if (value == null) return fallback;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    return double.tryParse(value.toString()) ?? fallback;
+  }
+
+  static bool toBool(dynamic value) {
+    if (value == true || value == 1 || value == '1') return true;
+    if (value is String && value.toLowerCase() == 'true') return true;
+    return false;
+  }
   
   // Loading states
   final RxBool isLoading = false.obs;
@@ -31,6 +51,9 @@ class CheckoutController extends GetxController {
   final RxDouble subtotal = 0.0.obs;
   final RxDouble shippingCharges = 0.0.obs;
   final RxDouble tax = 0.0.obs;
+
+  /// Idempotency key for order creation; new key after each successful order.
+  String _orderIdempotencyKey = 'ord_${DateTime.now().microsecondsSinceEpoch}';
   final RxDouble discount = 0.0.obs;
   final RxDouble total = 0.0.obs;
   
@@ -117,7 +140,7 @@ class CheckoutController extends GetxController {
         final couponController = Get.find<CouponController>();
         if (couponController.selectedCoupon.isNotEmpty) {
           final selectedCoupon = couponController.selectedCoupon;
-          final couponCode = selectedCoupon['code'] as String? ?? '';
+          final couponCode = selectedCoupon['code']?.toString() ?? '';
           if (couponCode.isNotEmpty) {
             // Apply the pre-selected coupon after a short delay to ensure subtotal is loaded
             Future.delayed(const Duration(milliseconds: 500), () {
@@ -176,9 +199,9 @@ class CheckoutController extends GetxController {
       discount.value = double.tryParse(summary['discount']?.toString() ?? '0') ?? 0.0;
       total.value = double.tryParse(summary['total']?.toString() ?? '0') ?? 0.0;
 
-      // For direct digital payment from product details, force selected product amount
-      // so Stripe always charges exactly what user saw on product page.
-      if (isDigitalQuickPay && _quickPayAmount != null && _quickPayAmount! > 0) {
+      // Watch face quick pay uses catalog price (1.99) via server purpose='watch_face'.
+      // Other digital quick pay keeps server cart total unless cart returned 0.
+      if (isDigitalQuickPay && _quickPayAmount != null && _quickPayAmount! > 0 && (watchFaceId != null || total.value <= 0)) {
         subtotal.value = _quickPayAmount!;
         shippingCharges.value = 0.0;
         tax.value = 0.0;
@@ -190,28 +213,28 @@ class CheckoutController extends GetxController {
       
       // Select default address and payment method
       if (addresses.isNotEmpty) {
-        final defaultAddress = addresses.firstWhereOrNull((addr) => addr['is_default'] == true);
-        if (defaultAddress != null) {
-          selectedAddressId.value = defaultAddress['id'] as int;
-        } else {
-          selectedAddressId.value = addresses.first['id'] as int;
-        }
+        final defaultAddress =
+            addresses.firstWhereOrNull((addr) => toBool(addr['is_default']));
+        selectedAddressId.value = toInt(
+          (defaultAddress ?? addresses.first)['id'],
+        );
       }
       
       if (paymentMethods.isNotEmpty) {
         if (isDigitalQuickPay) {
-          final stripePayment = paymentMethods.cast<Map<String, dynamic>>().firstWhereOrNull((pm) => pm['type'] == 'stripe');
+          final stripePayment = paymentMethods
+              .cast<Map<String, dynamic>>()
+              .firstWhereOrNull((pm) => pm['type'] == 'stripe');
           if (stripePayment != null) {
-            selectedPaymentMethodId.value = stripePayment['id'] as int;
+            selectedPaymentMethodId.value = toInt(stripePayment['id']);
           }
           selectedAddressId.value = 0; // Digital-only: no shipping address
         } else {
-          final defaultPayment = paymentMethods.firstWhereOrNull((pm) => pm['is_default'] == true);
-          if (defaultPayment != null) {
-            selectedPaymentMethodId.value = defaultPayment['id'] as int;
-          } else {
-            selectedPaymentMethodId.value = paymentMethods.first['id'] as int;
-          }
+          final defaultPayment =
+              paymentMethods.firstWhereOrNull((pm) => toBool(pm['is_default']));
+          selectedPaymentMethodId.value = toInt(
+            (defaultPayment ?? paymentMethods.first)['id'],
+          );
         }
       }
       
@@ -290,24 +313,31 @@ class CheckoutController extends GetxController {
   Future<Map<String, dynamic>?> placeOrder() async {
     // Validate cart is not empty
     if (items.isEmpty) {
-      // Get.snackbar('Error', 'Your cart is empty. Please add items before placing an order.');
+      Get.snackbar('Error', 'Your cart is empty.');
       return null;
     }
 
-    if (selectedAddressId.value == 0 && !isDigitalQuickPay) {
-      // Get.snackbar('Error', 'Please select a shipping address');
+    final hasPhysical = items.any(
+      (item) => !toBool(item['is_digital']),
+    );
+    if (hasPhysical && selectedAddressId.value == 0 && !isDigitalQuickPay) {
+      Get.snackbar('Error', 'Please select a shipping address');
       return null;
     }
     
     if (paymentMethods.isEmpty) {
-      // Get.snackbar('Error', 'Please add a payment method');
+      Get.snackbar('Error', 'Please add a payment method');
       return null;
     }
     
-    // Get selected payment method
-    final selectedPayment = paymentMethods.firstWhere(
-      (pm) => pm['id'] == selectedPaymentMethodId.value,
+    // Get selected payment method (safe — avoid firstWhere crash)
+    final selectedPayment = paymentMethods.firstWhereOrNull(
+      (pm) => toInt(pm['id']) == selectedPaymentMethodId.value,
     );
+    if (selectedPayment == null) {
+      Get.snackbar('Error', 'Please select a payment method');
+      return null;
+    }
     
 
     // Create order first (for both COD and online payments)
@@ -330,6 +360,7 @@ class CheckoutController extends GetxController {
         'notes': notes.value,
         'is_digital_order': isDigitalQuickPay,
         if (watchFaceId != null) 'watch_face_id': watchFaceId,
+        if (watchFaceId != null) 'purpose': 'watch_face',
       };
       // Fresh Stripe controller taaki watch_face_id args miss na ho (purana instance stuck karta tha)
       if (Get.isRegistered<StripePaymentController>()) {
@@ -359,7 +390,11 @@ class CheckoutController extends GetxController {
 
   /// Create order (internal method)
   /// This method is now public so StripePaymentController can call it after successful payment.
-  Future<Map<String, dynamic>?> createOrderFromPayment(Map<String, dynamic> paymentMethod, {bool isPaymentSuccess = false}) async {
+  Future<Map<String, dynamic>?> createOrderFromPayment(
+    Map<String, dynamic> paymentMethod, {
+    bool isPaymentSuccess = false,
+    String? paymentIntentId,
+  }) async {
     isPlacingOrder.value = true;
     try {
       final paymentType = paymentMethod['type'] ?? 'cod';
@@ -372,6 +407,11 @@ class CheckoutController extends GetxController {
         if (couponCode.value.isNotEmpty) 'coupon_code': couponCode.value,
         if (notes.value.isNotEmpty) 'notes': notes.value,
         if (watchFaceId != null) 'notes': 'watch_face_id:$watchFaceId',
+        if (watchFaceId != null) 'purpose': 'watch_face',
+        // Server uses this to verify the Stripe payment before marking the order paid
+        if (paymentIntentId != null && paymentIntentId.isNotEmpty) 'payment_intent_id': paymentIntentId,
+        // Same key on retries -> server returns the first order instead of creating a duplicate
+        'idempotency_key': _orderIdempotencyKey,
       };
 
       // Watch face: cart server pe empty ho sakta hai — catalog price + product id use karo.
@@ -406,8 +446,8 @@ class CheckoutController extends GetxController {
         orderData['payment_status'] = 'pending'; // COD is paid on delivery
       }
       
-      // Only add payment_method_id if it's not COD (COD has id = 0)
-      final paymentMethodId = paymentMethod['id'] as int? ?? 0;
+      // Only add payment_method_id if it's not COD / synthetic Stripe (-1)
+      final paymentMethodId = toInt(paymentMethod['id']);
       if (paymentMethodId > 0) {
         orderData['payment_method_id'] = paymentMethodId;
       }
@@ -428,6 +468,8 @@ class CheckoutController extends GetxController {
         throw Exception('Order was not created. Please check My Orders.');
       }
       order['id'] = int.parse(orderId.toString());
+      // Order placed: next checkout must use a fresh idempotency key
+      _orderIdempotencyKey = 'ord_${DateTime.now().microsecondsSinceEpoch}';
       
       // Clear selected coupon from CouponController after successful order
       try {
@@ -477,20 +519,16 @@ class CheckoutController extends GetxController {
   
   /// Get selected address
   Map<String, dynamic>? get selectedAddress {
-    try {
-      return addresses.firstWhere((addr) => addr['id'] == selectedAddressId.value);
-    } catch (e) {
-      return null;
-    }
+    return addresses.firstWhereOrNull(
+      (addr) => toInt(addr['id']) == selectedAddressId.value,
+    );
   }
   
   /// Get selected payment method
   Map<String, dynamic>? get selectedPaymentMethod {
-    try {
-      return paymentMethods.firstWhere((pm) => pm['id'] == selectedPaymentMethodId.value);
-    } catch (e) {
-      return null;
-    }
+    return paymentMethods.firstWhereOrNull(
+      (pm) => toInt(pm['id']) == selectedPaymentMethodId.value,
+    );
   }
 }
 

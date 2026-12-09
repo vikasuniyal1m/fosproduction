@@ -120,6 +120,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   void dispose() {
+    MediaPreviewPool.instance.pauseAll();
     _stickerWarmWorker?.dispose();
     _stickerHeroPageController?.dispose();
     _stickerHeroPageController = null;
@@ -225,7 +226,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             icon: Icon(Icons.arrow_back, 
                       size: ScreenSize.screenWidth >= 1000 ? ScreenSize.iconMedium : ScreenSize.iconMedium,
                       color: AppColors.textWhite),
-            onPressed: () => Get.back(),
+            onPressed: () {
+              MediaPreviewPool.instance.pauseAll();
+              Get.back();
+            },
           ),
           actions: [
             if (!_isDigitalProduct(controller))
@@ -349,7 +353,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: Obx(() => _buildBottomBar(controller)),
+        bottomNavigationBar: Obx(() {
+          // Show bar as soon as preview/cache product exists — don't wait on API
+          if (controller.productObs.value == null) {
+            return const SizedBox.shrink();
+          }
+          return _buildBottomBar(controller);
+        }),
       ),
     );
   }
@@ -537,6 +547,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     'detail_${controller.product!['id']}_$index',
                                 fit: BoxFit.contain,
                                 placeholderColor: Colors.white,
+                                size: ImageCacheSize.detail,
+                                showLoader: true,
                                 errorIconSize:
                                     ScreenSize.screenWidth >= 1000
                                         ? ScreenSize.iconExtraLarge
@@ -2041,7 +2053,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ),
           SizedBox(height: 4),
           Obx(() {
-            print('[UI] Reviews section rebuild, count: ${controller.reviews.length}');
+            // Progressive: hide until backend arrives — no spinner flash
+            if (!controller.reviewsLoaded.value &&
+                controller.reviews.isEmpty) {
+              return const SizedBox(height: 8);
+            }
             if (controller.reviews.isEmpty) {
               return Container(
                 padding: EdgeInsets.all(ScreenSize.spacingMedium),
@@ -2480,6 +2496,11 @@ $productUrl
         ),
         SizedBox(height: 8),
         Obx(() {
+          // Progressive: related fade in when ready — no spinner
+          if (!controller.relatedLoaded.value &&
+              controller.relatedProducts.isEmpty) {
+            return const SizedBox(height: 8);
+          }
           if (controller.relatedProducts.isEmpty) {
             return Padding(
               padding: EdgeInsets.symmetric(horizontal: ScreenSize.spacingMedium),

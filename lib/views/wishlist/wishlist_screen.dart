@@ -74,7 +74,7 @@ class WishlistScreen extends StatelessWidget {
             isLoading: controller.isLoading.value,
             hasContent: controller.wishlistItems.isNotEmpty,
           )
-          ? const LoadingWidget()
+          ? const LoadingWidget(message: 'Loading wishlist...')
           : controller.wishlistItems.isEmpty
               ? _buildEmptyState()
               : _buildWishlistItems(controller)),

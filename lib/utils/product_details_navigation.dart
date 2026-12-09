@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'getx_registry.dart';
+import 'image_cache_service.dart';
 
 /// Open product details with list preview so the page never blocks on first paint.
 class ProductDetailsNavigation {
@@ -75,6 +76,7 @@ class ProductDetailsNavigation {
     Map<String, dynamic>? preview,
   }) {
     if (id <= 0) return;
+    ImageCacheService.prefetchProduct(preview);
     final controller = GetXRegistry.product();
     controller.openProduct(id, preview: preview);
     Get.toNamed(

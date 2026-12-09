@@ -1,0 +1,3 @@
+# Ignore email config file (contains sensitive passwords)
+email_config.php
+

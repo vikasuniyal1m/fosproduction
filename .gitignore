@@ -48,11 +48,20 @@ app.*.map.json
 /ios/Pods/
 /ios/build/
 
-# Not part of mobile app bundle (keep locally if needed for backend)
-admin/
+# Backend lives in-repo for deploy/sync (was hidden — now tracked)
+# admin/
 fruitswatchfaceinte/
 node_modules/
 modelfile
 *.zip
 lib.zip
 lib 2.zip
+
+# Secrets & user-generated data (never commit)
+admin/includes/db.php
+admin/.env
+admin/uploads/
+admin/logs/
+
+# Composer deps (run composer install on server)
+admin/vendor/

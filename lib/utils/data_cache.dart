@@ -52,8 +52,10 @@ class DataCache {
   static Future<void> saveList(
     String key,
     List<Map<String, dynamic>> data,
-  ) =>
-      CacheManager.saveData(key, data);
+  ) async {
+    await CacheManager.saveData(key, data);
+    await markFresh(key);
+  }
 
   static Map<String, dynamic>? loadMap(String key) {
     final raw = CacheManager.getData<Map>(key);
@@ -61,8 +63,21 @@ class DataCache {
     return Map<String, dynamic>.from(raw);
   }
 
-  static Future<void> saveMap(String key, Map<String, dynamic> data) =>
-      CacheManager.saveData(key, data);
+  static Future<void> saveMap(String key, Map<String, dynamic> data) async {
+    await CacheManager.saveData(key, data);
+    await markFresh(key);
+  }
+
+  /// Record last successful fetch timestamp for TTL freshness checks.
+  static Future<void> markFresh(String key) =>
+      CacheManager.saveData('${key}_ts', DateTime.now().millisecondsSinceEpoch);
+
+  /// True when cached entry is newer than [ttl] — skip redundant API calls.
+  static bool isFresh(String key, Duration ttl) {
+    final ts = CacheManager.getData<int>('${key}_ts');
+    if (ts == null) return false;
+    return DateTime.now().millisecondsSinceEpoch - ts < ttl.inMilliseconds;
+  }
 
   static Future<void> clearUserCaches() => CacheManager.clearUserSessionData();
 }

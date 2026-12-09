@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-// import 'package:url_launcher/url_launcher.dart' as launcher;
+import 'package:url_launcher/url_launcher.dart';
 import '../../utils/screen_size.dart';
 import '../../utils/app_colors.dart';
 import '../../routes/app_routes.dart';
@@ -9,18 +10,20 @@ import '../../routes/app_routes.dart';
 /// Provides help and support options
 class HelpSupportScreen extends StatelessWidget {
   const HelpSupportScreen({super.key});
-  
+
   @override
   Widget build(BuildContext context) {
     ScreenSize.init(context);
-    
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           'Help & Support',
           style: TextStyle(
-            fontSize: ScreenSize.isSmallPhone ? ScreenSize.textLarge : ScreenSize.headingSmall,
+            fontSize: ScreenSize.isSmallPhone
+                ? ScreenSize.textLarge
+                : ScreenSize.headingSmall,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -37,7 +40,7 @@ class HelpSupportScreen extends StatelessWidget {
           children: [
             // Hero Section
             _buildHeroSection(),
-            
+
             // Content
             Padding(
               padding: EdgeInsets.symmetric(
@@ -51,9 +54,10 @@ class HelpSupportScreen extends StatelessWidget {
                   SizedBox(height: ScreenSize.spacingSmall),
                   _buildQuickActions(),
                   SizedBox(height: ScreenSize.spacingLarge),
-                  
+
                   // Contact Support
-                  _buildSectionTitle('Contact Us', Icons.contact_support_rounded),
+                  _buildSectionTitle(
+                      'Contact Us', Icons.contact_support_rounded),
                   SizedBox(height: ScreenSize.spacingSmall),
                   _buildContactCard(
                     icon: Icons.chat_bubble_outline_rounded,
@@ -64,64 +68,70 @@ class HelpSupportScreen extends StatelessWidget {
                   _buildContactCard(
                     icon: Icons.email_outlined,
                     title: 'Email Support',
-                    subtitle: 'support@example.com',
-                    onTap: () => _launchEmail('support@example.com'),
-                  ),
-                  _buildContactCard(
-                    icon: Icons.phone_outlined,
-                    title: 'Phone Support',
-                    subtitle: '+1 (555) 123-4567 • Mon-Sat 9AM-6PM',
-                    onTap: () => _launchPhone('+15551234567'),
+                    subtitle: 'clifton@fosproductions.org',
+                    onTap: () => _launchEmail('clifton@fosproductions.org'),
                   ),
                   SizedBox(height: ScreenSize.spacingLarge),
-                  
+
                   // FAQ Section
-                  _buildSectionTitle('Frequently Asked Questions', Icons.help_outline_rounded),
+                  _buildSectionTitle(
+                      'Frequently Asked Questions', Icons.help_outline_rounded),
                   SizedBox(height: ScreenSize.spacingSmall),
                   _buildFAQItem(
                     question: 'How do I place an order?',
-                    answer: 'Browse products, add items to cart, and proceed to checkout. Follow the steps to complete your order.',
+                    answer:
+                        'Browse products, add items to cart, and proceed to checkout. Follow the steps to complete your order.',
                   ),
                   _buildFAQItem(
                     question: 'What payment methods are accepted?',
-                    answer: 'We accept credit/debit cards, PayPal, and Cash on Delivery (COD).',
+                    answer:
+                        'We accept credit/debit cards, PayPal, and Cash on Delivery (COD).',
                   ),
                   _buildFAQItem(
                     question: 'How long does shipping take?',
-                    answer: 'Standard shipping takes 3-5 business days. Express shipping is available for faster delivery.',
+                    answer:
+                        'Standard shipping takes 3-5 business days. Express shipping is available for faster delivery.',
                   ),
                   _buildFAQItem(
                     question: 'Can I cancel my order?',
-                    answer: 'Yes, you can cancel your order within 24 hours of placing it. Contact support for assistance.',
+                    answer:
+                        'Yes, you can cancel your order within 24 hours of placing it. Contact support for assistance.',
                   ),
                   _buildFAQItem(
                     question: 'How do I track my order?',
-                    answer: 'You will receive a tracking number via email once your order ships. Use it to track your package. You can also check your order status in the "My Orders" section of the app.',
+                    answer:
+                        'You will receive a tracking number via email once your order ships. Use it to track your package. You can also check your order status in the "My Orders" section of the app.',
                   ),
                   _buildFAQItem(
                     question: 'What is your return policy?',
-                    answer: 'You can return items within 7 days of delivery. Items must be unused, in original packaging with tags attached. Refunds will be processed within 5-7 business days after we receive the returned item.',
+                    answer:
+                        'You can return items within 7 days of delivery. Items must be unused, in original packaging with tags attached. Refunds will be processed within 5-7 business days after we receive the returned item.',
                   ),
                   _buildFAQItem(
                     question: 'How do I change my delivery address?',
-                    answer: 'You can update your delivery address before checkout. Go to your profile, select "Addresses", and add or edit your address. You can also manage addresses during checkout.',
+                    answer:
+                        'You can update your delivery address before checkout. Go to your profile, select "Addresses", and add or edit your address. You can also manage addresses during checkout.',
                   ),
                   _buildFAQItem(
                     question: 'Do you offer free shipping?',
-                    answer: 'Yes! We offer free shipping on orders above ₹500. For orders below ₹500, a nominal shipping charge applies.',
+                    answer:
+                        'Yes! We offer free shipping on orders above ₹500. For orders below ₹500, a nominal shipping charge applies.',
                   ),
                   _buildFAQItem(
                     question: 'How can I apply a coupon code?',
-                    answer: 'During checkout, you\'ll see an option to apply a coupon code. Enter your code and click "Apply". Valid coupons will show the discount amount immediately.',
+                    answer:
+                        'During checkout, you\'ll see an option to apply a coupon code. Enter your code and click "Apply". Valid coupons will show the discount amount immediately.',
                   ),
                   _buildFAQItem(
                     question: 'What if I receive a damaged product?',
-                    answer: 'If you receive a damaged product, please contact our support team within 48 hours of delivery. We\'ll arrange a replacement or full refund. Please keep the product and packaging for inspection.',
+                    answer:
+                        'If you receive a damaged product, please contact our support team within 48 hours of delivery. We\'ll arrange a replacement or full refund. Please keep the product and packaging for inspection.',
                   ),
                   SizedBox(height: ScreenSize.spacingLarge),
-                  
+
                   // Additional Help
-                  _buildSectionTitle('Additional Resources', Icons.info_outline_rounded),
+                  _buildSectionTitle(
+                      'Additional Resources', Icons.info_outline_rounded),
                   SizedBox(height: ScreenSize.spacingSmall),
                   _buildHelpTile(
                     icon: Icons.article_outlined,
@@ -152,7 +162,9 @@ class HelpSupportScreen extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.symmetric(
         horizontal: ScreenSize.paddingMedium,
-        vertical: ScreenSize.isSmallPhone ? ScreenSize.spacingMedium : ScreenSize.spacingLarge,
+        vertical: ScreenSize.isSmallPhone
+            ? ScreenSize.spacingMedium
+            : ScreenSize.spacingLarge,
       ),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -179,7 +191,9 @@ class HelpSupportScreen extends StatelessWidget {
           Text(
             'How can we help you?',
             style: TextStyle(
-              fontSize: ScreenSize.isSmallPhone ? ScreenSize.headingSmall : ScreenSize.headingMedium,
+              fontSize: ScreenSize.isSmallPhone
+                  ? ScreenSize.headingSmall
+                  : ScreenSize.headingMedium,
               fontWeight: FontWeight.bold,
               color: AppColors.textWhite,
             ),
@@ -189,7 +203,9 @@ class HelpSupportScreen extends StatelessWidget {
           Text(
             'We\'re here 24/7 to assist you',
             style: TextStyle(
-              fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+              fontSize: ScreenSize.isSmallPhone
+                  ? ScreenSize.textSmall
+                  : ScreenSize.textMedium,
               color: AppColors.textWhite.withOpacity(0.9),
             ),
             textAlign: TextAlign.center,
@@ -214,11 +230,11 @@ class HelpSupportScreen extends StatelessWidget {
         SizedBox(width: ScreenSize.spacingSmall),
         Expanded(
           child: _buildQuickActionCard(
-            icon: Icons.phone_outlined,
-            title: 'Call Us',
-            subtitle: 'Phone support',
+            icon: Icons.email_outlined,
+            title: 'Email Us',
+            subtitle: 'Contact support',
             color: AppColors.success,
-            onTap: () => _launchPhone('+15551234567'),
+            onTap: () => _launchEmail('clifton@fosproductions.org'),
           ),
         ),
       ],
@@ -236,7 +252,9 @@ class HelpSupportScreen extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
-          vertical: ScreenSize.isSmallPhone ? ScreenSize.spacingSmall : ScreenSize.spacingMedium,
+          vertical: ScreenSize.isSmallPhone
+              ? ScreenSize.spacingSmall
+              : ScreenSize.spacingMedium,
           horizontal: ScreenSize.spacingSmall,
         ),
         decoration: BoxDecoration(
@@ -267,7 +285,9 @@ class HelpSupportScreen extends StatelessWidget {
             Text(
               title,
               style: TextStyle(
-                fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+                fontSize: ScreenSize.isSmallPhone
+                    ? ScreenSize.textSmall
+                    : ScreenSize.textMedium,
                 fontWeight: FontWeight.bold,
                 color: AppColors.textPrimary,
               ),
@@ -278,7 +298,9 @@ class HelpSupportScreen extends StatelessWidget {
             Text(
               subtitle,
               style: TextStyle(
-                fontSize: ScreenSize.isSmallPhone ? ScreenSize.textExtraSmall : ScreenSize.textSmall,
+                fontSize: ScreenSize.isSmallPhone
+                    ? ScreenSize.textExtraSmall
+                    : ScreenSize.textSmall,
                 color: AppColors.textSecondary,
               ),
               maxLines: 1,
@@ -296,12 +318,16 @@ class HelpSupportScreen extends StatelessWidget {
       padding: EdgeInsets.only(bottom: ScreenSize.spacingSmall),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.primary, size: ScreenSize.isSmallPhone ? 18 : 22),
+          Icon(icon,
+              color: AppColors.primary,
+              size: ScreenSize.isSmallPhone ? 18 : 22),
           SizedBox(width: ScreenSize.spacingSmall),
           Text(
             title,
             style: TextStyle(
-              fontSize: ScreenSize.isSmallPhone ? ScreenSize.textLarge : ScreenSize.headingSmall,
+              fontSize: ScreenSize.isSmallPhone
+                  ? ScreenSize.textLarge
+                  : ScreenSize.headingSmall,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -353,7 +379,9 @@ class HelpSupportScreen extends StatelessWidget {
                       Text(
                         title,
                         style: TextStyle(
-                          fontSize: ScreenSize.isSmallPhone ? ScreenSize.textMedium : ScreenSize.textLarge,
+                          fontSize: ScreenSize.isSmallPhone
+                              ? ScreenSize.textMedium
+                              : ScreenSize.textLarge,
                           fontWeight: FontWeight.bold,
                           color: AppColors.textPrimary,
                         ),
@@ -362,7 +390,9 @@ class HelpSupportScreen extends StatelessWidget {
                       Text(
                         subtitle,
                         style: TextStyle(
-                          fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+                          fontSize: ScreenSize.isSmallPhone
+                              ? ScreenSize.textSmall
+                              : ScreenSize.textMedium,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -414,7 +444,9 @@ class HelpSupportScreen extends StatelessWidget {
           title: Text(
             question,
             style: TextStyle(
-              fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+              fontSize: ScreenSize.isSmallPhone
+                  ? ScreenSize.textSmall
+                  : ScreenSize.textMedium,
               fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
@@ -427,7 +459,9 @@ class HelpSupportScreen extends StatelessWidget {
               child: Text(
                 answer,
                 style: TextStyle(
-                  fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+                  fontSize: ScreenSize.isSmallPhone
+                      ? ScreenSize.textSmall
+                      : ScreenSize.textMedium,
                   color: AppColors.textSecondary,
                   height: 1.4,
                 ),
@@ -473,7 +507,9 @@ class HelpSupportScreen extends StatelessWidget {
                   child: Text(
                     title,
                     style: TextStyle(
-                      fontSize: ScreenSize.isSmallPhone ? ScreenSize.textSmall : ScreenSize.textMedium,
+                      fontSize: ScreenSize.isSmallPhone
+                          ? ScreenSize.textSmall
+                          : ScreenSize.textMedium,
                       fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
@@ -491,15 +527,16 @@ class HelpSupportScreen extends StatelessWidget {
       ),
     );
   }
-  
+
   Future<void> _launchEmail(String email) async {
-    // TODO: Install url_launcher package for email functionality
-    Get.snackbar('Info', 'Email: $email');
-  }
-  
-  Future<void> _launchPhone(String phone) async {
-    // TODO: Install url_launcher package for phone functionality
-    Get.snackbar('Info', 'Phone: $phone');
+    final uri = Uri(scheme: 'mailto', path: email);
+    try {
+      final launched = await launchUrl(uri);
+      if (!launched) {
+        Get.snackbar('Unable to open email', 'Please email $email');
+      }
+    } on PlatformException {
+      Get.snackbar('Unable to open email', 'Please email $email');
+    }
   }
 }
-

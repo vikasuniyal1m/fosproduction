@@ -44,7 +44,7 @@ class _StripePaymentScreenState extends State<StripePaymentScreen> {
         backgroundColor: AppColors.background,
         resizeToAvoidBottomInset: true, // Allow scaffold to resize when keyboard appears
         appBar: AppBar(
-          title: Text(isLens ? 'FOS Lens — \$0.99' : 'Secure Payment — \$${controller.amount.value.toStringAsFixed(2)}'),
+          title: Text(isLens ? 'FOS Lens — \$0.99' : ' Payment'),
           backgroundColor: AppColors.primary,
           foregroundColor: AppColors.textWhite,
           elevation: 0,
@@ -144,7 +144,7 @@ class _StripePaymentScreenState extends State<StripePaymentScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Secure Payment',
+              'Payment',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: AppColors.textPrimary,
                 fontWeight: FontWeight.bold,

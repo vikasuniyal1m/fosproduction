@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stickers API Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .controls input, .controls button {
+            padding: 10px 15px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .controls button {
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .controls button:hover {
+            background: #764ba2;
+        }
+
+        .pagination-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .pagination-info strong {
+            color: #667eea;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border: 1px solid #f5c6cb;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #667eea;
+            font-size: 18px;
+        }
+
+        .stickers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .sticker-card {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .sticker-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+        }
+
+        .sticker-card h3 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+
+        .sticker-card p {
+            color: #666;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .sticker-card .price {
+            color: #667eea;
+            font-weight: bold;
+            font-size: 20px;
+            margin-top: 10px;
+        }
+
+        .sticker-card .badge {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-size: 18px;
+        }
+
+        .pagination-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .pagination-buttons button {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .pagination-buttons button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .pagination-buttons button:hover:not(:disabled) {
+            background: #764ba2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Stickers API Viewer</h1>
+        
+        <div class="controls">
+            <input type="number" id="pageInput" placeholder="Page" value="1" min="1">
+            <input type="number" id="limitInput" placeholder="Limit" value="20" min="1" max="100">
+            <button onclick="fetchStickers()">Load Stickers</button>
+        </div>
+
+        <div id="error" class="error" style="display: none;"></div>
+        <div id="loading" class="loading" style="display: none;">Loading...</div>
+
+        <div id="paginationInfo" class="pagination-info" style="display: none;"></div>
+        
+        <div id="stickersGrid" class="stickers-grid"></div>
+        
+        <div id="paginationButtons" class="pagination-buttons" style="display: none;">
+            <button id="prevBtn" onclick="prevPage()">Previous</button>
+            <button id="nextBtn" onclick="nextPage()">Next</button>
+        </div>
+    </div>
+
+    <script>
+        let currentPage = 1;
+        let currentLimit = 20;
+        let totalPages = 1;
+
+        async function fetchStickers() {
+            currentPage = parseInt(document.getElementById('pageInput').value) || 1;
+            currentLimit = parseInt(document.getElementById('limitInput').value) || 20;
+
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('stickersGrid').innerHTML = '';
+            document.getElementById('paginationInfo').style.display = 'none';
+            document.getElementById('paginationButtons').style.display = 'none';
+
+            try {
+                const response = await fetch(`https://admin.fosproductions.org/api/stickers/list.php?page=${currentPage}&limit=${currentLimit}`);
+                const data = await response.json();
+
+                document.getElementById('loading').style.display = 'none';
+
+                if (data.success) {
+                    displayStickers(data.data);
+                } else {
+                    showError(data.message);
+                }
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                showError('Error fetching data: ' + error.message);
+            }
+        }
+
+        function displayStickers(data) {
+            const stickers = data.stickers || [];
+            const pagination = data.pagination || {};
+
+            if (stickers.length === 0) {
+                document.getElementById('stickersGrid').innerHTML = '<div class="no-data">No stickers found. Make sure to run the SQL migration and set sticker_on = 1 for products.</div>';
+                return;
+            }
+
+            totalPages = pagination.total_pages || 1;
+
+            // Display pagination info
+            document.getElementById('paginationInfo').innerHTML = `
+                <span>Page: <strong>${pagination.current_page}</strong> of ${pagination.total_pages}</span>
+                <span>Total Items: <strong>${pagination.total_items}</strong></span>
+                <span>Per Page: <strong>${pagination.per_page}</strong></span>
+            `;
+            document.getElementById('paginationInfo').style.display = 'flex';
+
+            // Display stickers
+            const grid = document.getElementById('stickersGrid');
+            grid.innerHTML = stickers.map(sticker => `
+                <div class="sticker-card">
+                    <h3>${sticker.name || 'No name'}</h3>
+                    <p><strong>ID:</strong> ${sticker.id}</p>
+                    <p><strong>Description:</strong> ${sticker.description || 'No description'}</p>
+                    <p><strong>Price:</strong> $${sticker.price || '0'}</p>
+                    <p><strong>Status:</strong> ${sticker.status || 'N/A'}</p>
+                    <p><strong>Images:</strong> ${sticker.image_count || 0}</p>
+                    ${sticker.sticker_pack_id ? `<span class="badge">Sticker Pack #${sticker.sticker_pack_id}</span>` : ''}
+                    ${sticker.total_stickers ? `<span class="badge">${sticker.total_stickers} Stickers</span>` : ''}
+                </div>
+            `).join('');
+
+            // Update pagination buttons
+            document.getElementById('prevBtn').disabled = !pagination.has_prev;
+            document.getElementById('nextBtn').disabled = !pagination.has_next;
+            document.getElementById('paginationButtons').style.display = 'flex';
+        }
+
+        function showError(message) {
+            document.getElementById('error').textContent = message;
+            document.getElementById('error').style.display = 'block';
+        }
+
+        function prevPage() {
+            if (currentPage > 1) {
+                document.getElementById('pageInput').value = currentPage - 1;
+                fetchStickers();
+            }
+        }
+
+        function nextPage() {
+            if (currentPage < totalPages) {
+                document.getElementById('pageInput').value = currentPage + 1;
+                fetchStickers();
+            }
+        }
+
+        // Auto-load on page load
+        window.onload = fetchStickers;
+    </script>
+</body>
+</html>

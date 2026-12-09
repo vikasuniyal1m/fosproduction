@@ -194,50 +194,15 @@ class AuthController extends GetxController {
         },
       );
 
-    final data = ApiService.handleResponse(response);
+      final data = ApiService.handleResponse(response);
       final user = data['user'] ?? {};
       final token = data['token'] ?? '';
-      
-      // Debug token details
-      print('[Auth] Login API Response - User: ${user['email']}, Token: $token');
-      print('[Auth] Token length: ${token.length}');
-      print('[Auth] Token format check: ${token.contains(':')}');
-      print('[Auth] Token is hex only: ${RegExp(r'^[a-fA-F0-9]+$').hasMatch(token)}');
-      
-      // Test token immediately with profile API to verify server is working
-      print('[Auth] Testing token with profile API...');
-      try {
-        final testResponse = await _apiService.get('/user/profile.php');
-        final testData = ApiService.handleResponse(testResponse);
-        print('[Auth] Profile API test response: ${testData['success'] ? 'SUCCESS' : 'FAILED'}');
-        if (!testData['success']) {
-          print('[Auth] Profile API error: ${testData['message']}');
-        }
-      } catch (e) {
-        print('[Auth] Profile API test exception: $e');
-      }
-      
-      // Decode token to see actual content
-      try {
-        final decodedBytes = base64.decode(token);
-        final decodedString = utf8.decode(decodedBytes);
-        print('[Auth] Decoded token: "$decodedString"');
-        print('[Auth] Decoded token contains ":": ${decodedString.contains(':')}');
-        if (decodedString.contains(':')) {
-          final parts = decodedString.split(':');
-          print('[Auth] User ID: ${parts[0]}, Hash: ${parts[1]}');
-        }
-      } catch (e) {
-        print('[Auth] Token decode error: $e');
-        print('[Auth] This appears to be a hex token, not Base64');
-      }
-      
+
       if (token.isEmpty) {
         generalError.value = 'Login failed. Please try again.';
         return;
       }
-      
-      // Save user data
+
       await CacheManager.setLoggedIn(true);
       await CacheManager.setGuestMode(false);
       await CacheManager.saveUserId(user['id']?.toString() ?? '');
@@ -245,10 +210,7 @@ class AuthController extends GetxController {
       await CacheManager.saveUserName(user['name'] ?? '');
       await CacheManager.saveUserPhone(user['phone'] ?? '');
       await CacheManager.saveUserToken(token);
-      
-      print('[Auth] Login successful - Refreshing all controllers');
-      
-      // Refresh all controllers to detect login state
+
       _refreshAllControllers();
       
       // Clear form
@@ -668,22 +630,10 @@ class AuthController extends GetxController {
       //   duration: const Duration(seconds: 3),
       // );
 
-      // Get reset token from response
-      final resetTokenValue = responseData['reset_token'];
-
-      // If token is returned (for testing), navigate to reset password screen
-      if (resetTokenValue != null && resetTokenValue.toString().isNotEmpty) {
-        // Store token temporarily
-        resetToken.value = resetTokenValue.toString();
-        // Navigate to new password screen
-        await Future.delayed(const Duration(seconds: 1));
-        AppRoutes.toNewPassword(resetTokenValue.toString());
-      } else {
-        // In production, user should check email
-        // For now, go back to login
-        await Future.delayed(const Duration(seconds: 2));
-        AppRoutes.toLogin();
-      }
+      // User must type 6-digit OTP from email — do not auto-fill / lock field
+      resetToken.value = '';
+      await Future.delayed(const Duration(milliseconds: 400));
+      Get.toNamed(AppRoutes.newPassword);
     } on DioException catch (e) {
       _handleForgotPasswordError(e);
     } catch (e) {
@@ -734,7 +684,7 @@ class AuthController extends GetxController {
     
     // Client-side validation
     if (resetToken.value.isEmpty) {
-      resetTokenError.value = 'Reset token is required';
+      resetTokenError.value = 'OTP is required';
       return;
     }
     

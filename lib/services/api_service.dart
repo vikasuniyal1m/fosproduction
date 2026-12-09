@@ -33,90 +33,51 @@ class ApiService {
       },
     ));
     
-    // Add logging interceptor for debugging
-    _dio.interceptors.add(LogInterceptor(
-      request: true,
-      requestHeader: true,
-      requestBody: true,
-      responseHeader: true,
-      responseBody: true,
-      error: true,
-      logPrint: (object) {
-        print('[API] $object');
-      },
-    ));
-    
-    // Add interceptor for token
+    if (kDebugMode) {
+      _dio.interceptors.add(LogInterceptor(
+        request: true,
+        requestHeader: false,
+        requestBody: false,
+        responseHeader: false,
+        responseBody: false,
+        error: true,
+        logPrint: (object) => debugPrint('[API] $object'),
+      ));
+    }
+
+    // Auth: Bearer header (preferred). Keep ?token= only as legacy fallback.
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
-        // Add token to headers if available
         final token = CacheManager.getUserToken();
-        print('[API Auth] Checking for token...');
-        print('[API Auth] Token value: $token');
-        print('[API Auth] Is token null: ${token == null}');
-        print('[API Auth] Is token empty: ${token?.isEmpty ?? true}');
-        print('[API Auth] User logged in: ${CacheManager.isLoggedIn()}');
-        
         if (token != null && token.isNotEmpty) {
-          // For ALL requests, add token as query parameter (backend expects this consistently)
-          if (options.queryParameters == null) {
-            options.queryParameters = {};
-          }
-          options.queryParameters['token'] = token;
-          print('[API Auth] Token added as query parameter for ${options.method} request');
-          print('[API Auth] Token value: $token');
-        } else {
-          print('[API Auth] WARNING: No token found in CacheManager!');
-          print('[API Auth] Request will proceed without authentication');
+          options.headers['Authorization'] = 'Bearer $token';
+          options.headers['X-Auth-Token'] = token;
+          // Legacy query token — remove after server is confirmed header-only
+          options.queryParameters = {
+            ...?options.queryParameters,
+            'token': token,
+          };
         }
-        
-        // Debug logging
-        print('[API Request] ${options.method} ${options.baseUrl}${options.path}');
-        print('[API Headers] ${options.headers}');
-        if (options.queryParameters != null) {
-          print('[API Query Parameters] ${options.queryParameters}');
+        if (kDebugMode) {
+          debugPrint('[API] ${options.method} ${options.baseUrl}${options.path}');
         }
-        if (options.data != null) {
-          print('[API Data] ${options.data}');
-          print('[API Data Type] ${options.data.runtimeType}');
-        }
-        
-        // For POST requests, show the full URL with query parameters
-        if (options.method.toUpperCase() == 'POST' && options.queryParameters != null) {
-          final queryString = options.queryParameters.entries
-              .map((e) => '${e.key}=${e.value}')
-              .join('&');
-          print('[API POST] Full URL: ${options.baseUrl}${options.path}?$queryString');
-        }
-        
         return handler.next(options);
       },
       onError: (error, handler) {
-        // Enhanced error logging
-        print('[API Error] Type: ${error.type}');
-        print('[API Error] Message: ${error.message}');
+        if (kDebugMode) {
+          debugPrint('[API Error] ${error.type}: ${error.message}');
+        }
         if (error.response != null) {
-          print('[API Error] Status: ${error.response?.statusCode}');
-          print('[API Error] Headers: ${error.response?.headers}');
-          print('[API Error] Response Type: ${error.response?.data.runtimeType}');
-          print('[API Error] Response: ${error.response?.data}');
-          
-          // If response is not JSON, try to extract error message
           if (error.response?.data is String) {
             final responseString = error.response!.data as String;
-            print('[API Error] Response String: $responseString');
-            
-            // Check if it's HTML (error page)
             if (responseString.contains('<html') || responseString.contains('<!DOCTYPE')) {
-              // Try to extract error message from HTML
               final errorMatch = RegExp(r'<title>(.*?)</title>', caseSensitive: false).firstMatch(responseString);
-              if (errorMatch != null) {
-                print('[API Error] HTML Error Title: ${errorMatch.group(1)}');
+              if (errorMatch != null && kDebugMode) {
+                debugPrint('[API Error] HTML: ${errorMatch.group(1)}');
               }
             }
           }
         } else {
-          // Check if it's a parsing error
           if (error.error is FormatException) {
             final formatError = error.error as FormatException;
             print('[API Error] FormatException: ${formatError.message}');

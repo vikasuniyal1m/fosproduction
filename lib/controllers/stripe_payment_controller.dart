@@ -23,6 +23,7 @@ import '../controllers/checkout_controller.dart';
 import '../controllers/cart_controller.dart';
 import '../utils/cache_manager.dart';
 import '../watch_faces/controllers/watch_faces_controller.dart';
+import '../watch_faces/watch_face_product_ids.dart';
 import '../utils/getx_registry.dart';
 import '../views/orders/order_details_screen.dart';
 
@@ -69,6 +70,9 @@ class StripePaymentController extends GetxController {
   /// Prevents double back (e.g. back button + leading arrow) to avoid crash or wrong stack
   bool _cancelRequested = false;
 
+  /// Stable idempotency key per payment attempt so network retries never create a second Stripe PaymentIntent
+  final String _intentIdempotencyKey = 'pi_${DateTime.now().microsecondsSinceEpoch}';
+
   // Card details (no longer used for manual input, but kept for potential future use with PaymentSheet)
   final RxString cardNumber = ''.obs;
   final RxInt expiryMonth = 0.obs;
@@ -92,6 +96,9 @@ class StripePaymentController extends GetxController {
       isDigitalOrder.value = args['is_digital_order'] == true;
       paymentPurpose.value = (args['purpose'] as String?)?.trim() ?? '';
       watchFaceId.value = (args['watch_face_id'] as String?)?.trim() ?? '';
+      if (paymentPurpose.value.isEmpty && watchFaceId.value.isNotEmpty) {
+        paymentPurpose.value = 'watch_face';
+      }
     }
     
     // Create payment intent immediately when screen loads
@@ -121,9 +128,12 @@ class StripePaymentController extends GetxController {
       debugPrint('[StripePaymentController] Creating payment intent: orderId=${orderId.value}, amount=${amount.value}, currency=${currency.value}');
       final result = await _stripeService.createPaymentIntent(
         orderId: orderId.value,
-        // Removed orderId parameter
         amount: amount.value,
         currency: currency.value,
+        couponCode: couponCode.value.isEmpty ? null : couponCode.value,
+        purpose: paymentPurpose.value.isEmpty ? null : paymentPurpose.value,
+        items: _quickPayItems(),
+        idempotencyKey: _intentIdempotencyKey,
       );
       
       paymentIntentId.value = result['payment_intent_id'] ?? '';
@@ -182,6 +192,16 @@ class StripePaymentController extends GetxController {
     }
   }
   
+  /// Watch face quick pay: the server prices this product from the database.
+  List<Map<String, dynamic>>? _quickPayItems() {
+    if (watchFaceId.value.isEmpty) return null;
+    final productId = WatchFaceProductIds.resolve(watchFaceId.value, null);
+    if (productId == null || productId <= 0) return null;
+    return [
+      {'product_id': productId, 'quantity': 1},
+    ];
+  }
+
   /// Initialize Payment Sheet
   Future<void> _initPaymentSheet({
     String? customerId,
@@ -448,6 +468,7 @@ class StripePaymentController extends GetxController {
       final order = await checkoutController.createOrderFromPayment(
         paymentMethod,
         isPaymentSuccess: true,
+        paymentIntentId: paymentIntentId.value,
       );
 
       if (order == null || order.isEmpty || order['id'] == null) {

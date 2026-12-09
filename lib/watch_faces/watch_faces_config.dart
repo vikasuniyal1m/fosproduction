@@ -30,5 +30,7 @@ class WatchFacesConfig {
 
   static bool get isPayEnabled => !bypassPurchaseForTesting;
 
+  // Must match products.price (sale_price if set) for product id 212 in the database.
+  // Watch face price shown in app and charged by server. Keep in sync with DB.
   static const double defaultPrice = 1.99;
 }

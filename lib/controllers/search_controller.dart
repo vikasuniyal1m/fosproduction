@@ -250,9 +250,7 @@ class SearchController extends GetxController {
     }
     
     if (!loadMore) {
-      if (searchResults.isEmpty) {
-        isLoading.value = true;
-      }
+      isLoading.value = true; // Always show loading on new search (avoid stale grid)
       currentPage.value = 1;
     }
     

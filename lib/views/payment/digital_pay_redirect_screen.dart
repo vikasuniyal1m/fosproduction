@@ -35,7 +35,7 @@ class _DigitalPayRedirectScreenState extends State<DigitalPayRedirectScreen> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           title: Text(
-            'Secure Payment',
+            'Payment',
             style: TextStyle(fontSize: ScreenSize.textMedium, color: Colors.white),
           ),
           backgroundColor: AppColors.primary,

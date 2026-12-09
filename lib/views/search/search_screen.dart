@@ -60,11 +60,23 @@ class _SearchScreenState extends State<SearchScreen> {
         }
         
         if (_controller.isLoading.value && _controller.searchResults.isEmpty) {
-          return const LoadingWidget();
+          return const LoadingWidget(message: 'Searching...');
         }
         
         if (_controller.searchResults.isEmpty) {
           return _buildEmptyState();
+        }
+
+        if (_controller.isLoading.value) {
+          return Stack(
+            children: [
+              _buildSearchResults(),
+              const ColoredBox(
+                color: Color(0x66FFFFFF),
+                child: LoadingWidget(message: 'Updating results...'),
+              ),
+            ],
+          );
         }
         
         return _buildSearchResults();

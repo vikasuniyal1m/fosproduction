@@ -10,7 +10,7 @@ import 'cart_controller.dart';
 /// Wishlist Controller
 /// Handles wishlist logic and API calls
 class WishlistController extends GetxController {
-  final RxBool isLoading = false.obs;
+  final RxBool isLoading = true.obs;
   final RxList<Map<String, dynamic>> wishlistItems = <Map<String, dynamic>>[].obs;
   final ApiService _apiService = ApiService();
   
@@ -20,10 +20,11 @@ class WishlistController extends GetxController {
     
     // Load cached items immediately for smooth UI rendering
     final cached = CacheManager.getWishlistItems();
-    if (cached != null) {
+    if (cached != null && cached.isNotEmpty) {
       wishlistItems.value = cached
           .map((e) => _formatWishlistItem(Map<String, dynamic>.from(e)))
           .toList();
+      isLoading.value = false;
     }
     
     // Only load wishlist if user is logged in and has valid token

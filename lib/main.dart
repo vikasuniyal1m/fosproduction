@@ -10,6 +10,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'utils/release_config.dart';
 import 'utils/screen_size.dart';
 import 'utils/cache_manager.dart';
+import 'utils/image_cache_service.dart';
 import 'utils/app_lifecycle.dart';
 import 'routes/app_routes.dart';
 import 'services/notification_service.dart';
@@ -41,6 +42,8 @@ void main() async {
     Hive.initFlutter(),
     CacheManager.init(),
   ]);
+
+  ImageCacheService.configureMemoryCache();
   
   // Open app state box (for process death recovery)
   await Hive.openBox('appState');

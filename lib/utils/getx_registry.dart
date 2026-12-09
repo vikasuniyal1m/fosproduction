@@ -57,7 +57,8 @@ class GetXRegistry {
       findOrPut(() => CartController(), permanent: true);
   static CheckoutController checkout() => findOrPut(() => CheckoutController());
   static ProfileController profile() => findOrPut(() => ProfileController());
-  static ProductController product() => findOrPut(() => ProductController());
+  static ProductController product() =>
+      findOrPut(() => ProductController(), permanent: true);
   static WishlistController wishlist() =>
       findOrPut(() => WishlistController(), permanent: true);
   static CouponController coupon() => findOrPut(() => CouponController());

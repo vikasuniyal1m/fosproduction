@@ -14,6 +14,7 @@ class MediaPreviewPool {
   static const _maxEntries = 5;
   final Map<String, _VideoEntry> _videos = {};
   final Map<String, _AudioEntry> _audios = {};
+  final Set<String> _inFlight = {};
 
   String _key(String url) =>
       sha256.convert(utf8.encode(url)).toString().substring(0, 16);
@@ -52,11 +53,21 @@ class MediaPreviewPool {
     }
 
     final cached = await cachedVideoFile(url);
-    final controller = cached != null
-        ? VideoPlayerController.file(cached)
-        : VideoPlayerController.networkUrl(Uri.parse(url));
-
-    await controller.initialize();
+    VideoPlayerController controller;
+    if (cached != null) {
+      controller = VideoPlayerController.file(cached);
+      try {
+        await controller.initialize();
+      } catch (_) {
+        await controller.dispose();
+        try { if (await cached.exists()) await cached.delete(); } catch (_) {}
+        controller = VideoPlayerController.networkUrl(Uri.parse(url));
+        await controller.initialize();
+      }
+    } else {
+      controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      await controller.initialize();
+    }
     _videos[key] = _VideoEntry(
       url: url,
       controller: controller,
@@ -115,40 +126,70 @@ class MediaPreviewPool {
     entry.lastUsed = DateTime.now();
   }
 
+  /// Pause every pooled video and audio player immediately (e.g. on Back).
+  void pauseAll() {
+    for (final entry in _videos.values) {
+      try {
+        if (entry.controller.value.isInitialized) {
+          entry.controller.pause();
+        }
+      } catch (_) {}
+    }
+    for (final entry in _audios.values) {
+      try {
+        entry.player.pause();
+      } catch (_) {}
+    }
+  }
+
   Future<void> ensureVideoCached(String url) async {
+    if (url.isEmpty || _inFlight.contains(url)) return;
     if (await cachedVideoFile(url) != null) return;
+    _inFlight.add(url);
     final dir = await _videoDir();
     final file = File('${dir.path}/${_videoFileName(url)}');
     final client = HttpClient();
+    IOSink? sink;
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode != 200) return;
-      final sink = file.openWrite();
+      sink = file.openWrite();
       await response.pipe(sink);
-      await sink.close();
+      sink = null; // pipe closes sink
       if (!await _isValidVideoFile(file)) {
-        await file.delete();
+        if (await file.exists()) await file.delete();
       }
+    } catch (_) {
+      try { await sink?.close(); } catch (_) {}
+      try { if (await file.exists()) await file.delete(); } catch (_) {}
     } finally {
-      client.close();
+      client.close(force: true);
+      _inFlight.remove(url);
     }
   }
 
   Future<void> ensureAudioCached(String url) async {
+    if (url.isEmpty || _inFlight.contains(url)) return;
     if (await cachedAudioFile(url) != null) return;
+    _inFlight.add(url);
     final dir = await _audioDir();
     final file = File('${dir.path}/${_audioFileName(url)}');
     final client = HttpClient();
+    IOSink? sink;
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode != 200) return;
-      final sink = file.openWrite();
+      sink = file.openWrite();
       await response.pipe(sink);
-      await sink.close();
+      sink = null;
+    } catch (_) {
+      try { await sink?.close(); } catch (_) {}
+      try { if (await file.exists()) await file.delete(); } catch (_) {}
     } finally {
-      client.close();
+      client.close(force: true);
+      _inFlight.remove(url);
     }
   }
 

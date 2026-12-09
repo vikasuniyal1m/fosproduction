@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../utils/screen_size.dart';
 import '../../utils/app_colors.dart';
 import '../../controllers/cart_controller.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/stable_cached_image.dart';
 import '../../utils/silent_loading.dart';
 
 /// Cart Screen
@@ -87,7 +87,7 @@ class CartScreen extends StatelessWidget {
           isLoading: controller.isLoading.value,
           hasContent: controller.cartItems.isNotEmpty,
         )) {
-          return const LoadingWidget();
+          return const LoadingWidget(message: 'Loading cart...');
         }
         
         if (controller.cartItems.isEmpty) {
@@ -457,13 +457,14 @@ class CartScreen extends StatelessWidget {
         child: Icon(Icons.image_not_supported, size: ScreenSize.iconMedium, color: AppColors.textTertiary),
       );
     }
-    return CachedNetworkImage(
-      imageUrl: url,
+    return SizedBox(
       width: size,
       height: size,
-      fit: BoxFit.cover,
-      placeholder: (context, u) => Container(width: size, height: size, color: AppColors.backgroundGrey, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
-      errorWidget: (context, u, e) => Container(width: size, height: size, color: AppColors.backgroundGrey, child: Icon(Icons.image_not_supported, size: ScreenSize.iconMedium, color: AppColors.textTertiary)),
+      child: StableCachedImage(
+        imageUrl: url,
+        fit: BoxFit.cover,
+        size: ImageCacheSize.thumb,
+      ),
     );
   }
 

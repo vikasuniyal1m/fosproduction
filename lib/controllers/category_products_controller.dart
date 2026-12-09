@@ -11,7 +11,7 @@ import 'wishlist_controller.dart';
 /// Category Products Controller
 /// Handles category products listing logic
 class CategoryProductsController extends GetxController {
-  final RxBool isLoading = false.obs;
+  final RxBool isLoading = true.obs;
   final ApiService _apiService = ApiService();
   
   final RxList<Map<String, dynamic>> products = <Map<String, dynamic>>[].obs;
@@ -32,27 +32,39 @@ class CategoryProductsController extends GetxController {
     print('CategoryProductsController onInit - Arguments: $args');
     
     if (args is Map) {
-      categoryId = args['categoryId'] ?? 0;
-      categoryName = args['categoryName'] ?? 'Products';
+      final rawId = args['categoryId'];
+      categoryId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '') ?? 0;
+      categoryName = args['categoryName']?.toString() ?? 'Products';
       final seeded = args['products'];
       if (seeded is List && seeded.isNotEmpty) {
         products.value = seeded
             .whereType<Map>()
             .map((p) => Map<String, dynamic>.from(p))
             .toList();
+        isLoading.value = false;
       }
     } else if (args is int) {
       categoryId = args;
       categoryName = 'Products';
     }
-    
-    print('CategoryProductsController - categoryId: $categoryId, categoryName: $categoryName');
+
+    // Music (14) == Audio (12) — same catalog
+    if (categoryId == 14) {
+      categoryId = 12;
+      if (categoryName.toLowerCase().contains('music')) {
+        categoryName = 'Audio';
+      }
+    }
     
     if (categoryId > 0) {
       if (products.isEmpty) _loadCachedProducts();
-      loadCategoryProducts();
+      final catKey = DataCache.categoryProducts(categoryId);
+      if (products.isEmpty ||
+          !DataCache.isFresh(catKey, const Duration(minutes: 3))) {
+        loadCategoryProducts();
+      }
     } else {
-      print('CategoryProductsController - Invalid categoryId: $categoryId');
+      isLoading.value = false;
     }
   }
   
@@ -60,6 +72,7 @@ class CategoryProductsController extends GetxController {
     final cached = DataCache.loadList(DataCache.categoryProducts(categoryId));
     if (cached != null && cached.isNotEmpty) {
       products.value = cached;
+      isLoading.value = false;
     }
   }
 

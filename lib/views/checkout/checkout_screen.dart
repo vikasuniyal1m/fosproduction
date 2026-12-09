@@ -49,6 +49,34 @@ class CheckoutScreen extends StatelessWidget {
   }
   
   Widget _buildCheckoutContent(CheckoutController controller) {
+    if (controller.items.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(ScreenSize.spacingLarge),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.shopping_cart_outlined,
+                  size: 64, color: AppColors.textTertiary),
+              SizedBox(height: ScreenSize.spacingMedium),
+              Text(
+                'Your cart is empty',
+                style: TextStyle(
+                  fontSize: ScreenSize.headingSmall,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              SizedBox(height: ScreenSize.spacingSmall),
+              ElevatedButton(
+                onPressed: () => Get.back(),
+                child: const Text('Continue Shopping'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return SingleChildScrollView(
       padding: EdgeInsets.all(ScreenSize.spacingMedium),
       child: Center(
@@ -164,7 +192,7 @@ class CheckoutScreen extends StatelessWidget {
           
           // Price
           Text(
-            '\$${item['item_total'].toStringAsFixed(2)}',
+            '\$${CheckoutController.toDouble(item['item_total']).toStringAsFixed(2)}',
             style: TextStyle(
               fontSize: ScreenSize.textLarge,
               fontWeight: FontWeight.bold,
@@ -190,6 +218,21 @@ class CheckoutScreen extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.cover,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return Container(
+          width: size,
+          height: size,
+          color: AppColors.backgroundGrey,
+          child: const Center(
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
+      },
       errorBuilder: (context, error, stackTrace) => Container(
         width: size,
         height: size,
@@ -269,15 +312,17 @@ class CheckoutScreen extends StatelessWidget {
           ...controller.addresses.map((address) => Obx(() => _buildAddressCard(
             address,
             controller,
-            controller.selectedAddressId.value == address['id'],
+            controller.selectedAddressId.value ==
+                CheckoutController.toInt(address['id']),
           ))),
       ],
     );
   }
   
   Widget _buildAddressCard(Map<String, dynamic> address, CheckoutController controller, bool isSelected) {
+    final addressId = CheckoutController.toInt(address['id']);
     return GestureDetector(
-      onTap: () => controller.selectAddress(address['id'] as int),
+      onTap: () => controller.selectAddress(addressId),
       child: Container(
         margin: EdgeInsets.only(bottom: ScreenSize.spacingSmall),
         padding: EdgeInsets.all(ScreenSize.spacingMedium),
@@ -293,9 +338,11 @@ class CheckoutScreen extends StatelessWidget {
         child: Row(
           children: [
             Radio<int>(
-              value: address['id'] as int,
+              value: addressId,
               groupValue: controller.selectedAddressId.value,
-              onChanged: (value) => controller.selectAddress(value!),
+              onChanged: (value) {
+                if (value != null) controller.selectAddress(value);
+              },
               activeColor: AppColors.primary,
             ),
             Expanded(
@@ -314,7 +361,7 @@ class CheckoutScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (address['is_default'] == true)
+                      if (CheckoutController.toBool(address['is_default']))
                         Container(
                           padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
@@ -427,13 +474,15 @@ class CheckoutScreen extends StatelessWidget {
           ...controller.paymentMethods.map((method) => Obx(() => _buildPaymentMethodCard(
             method,
             controller,
-            controller.selectedPaymentMethodId.value == method['id'],
+            controller.selectedPaymentMethodId.value ==
+                CheckoutController.toInt(method['id']),
           ))),
       ],
     );
   }
   
   Widget _buildPaymentMethodCard(Map<String, dynamic> method, CheckoutController controller, bool isSelected) {
+    final methodId = CheckoutController.toInt(method['id']);
     String displayText = '';
     IconData icon = Icons.payment;
     
@@ -465,7 +514,7 @@ class CheckoutScreen extends StatelessWidget {
     }
     
     return GestureDetector(
-      onTap: () => controller.selectPaymentMethod(method['id'] as int),
+      onTap: () => controller.selectPaymentMethod(methodId),
       child: Container(
         margin: EdgeInsets.only(bottom: ScreenSize.spacingSmall),
         padding: EdgeInsets.all(ScreenSize.spacingMedium),
@@ -481,9 +530,11 @@ class CheckoutScreen extends StatelessWidget {
         child: Row(
           children: [
             Radio<int>(
-              value: method['id'] as int,
+              value: methodId,
               groupValue: controller.selectedPaymentMethodId.value,
-              onChanged: (value) => controller.selectPaymentMethod(value!),
+              onChanged: (value) {
+                if (value != null) controller.selectPaymentMethod(value);
+              },
               activeColor: AppColors.primary,
             ),
             Icon(icon, color: AppColors.primary),
@@ -498,7 +549,7 @@ class CheckoutScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (method['is_default'] == true)
+            if (CheckoutController.toBool(method['is_default']))
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
@@ -651,8 +702,9 @@ class CheckoutScreen extends StatelessWidget {
   Widget _buildCouponSuggestionCard(Map<String, dynamic> coupon, CheckoutController controller) {
     return GestureDetector(
       onTap: () {
-        controller.couponCode.value = coupon['code'] as String;
-        controller.applyCoupon(coupon['code'] as String);
+        final code = coupon['code']?.toString() ?? '';
+        controller.couponCode.value = code;
+        controller.applyCoupon(code);
       },
       child: Container(
         width: ScreenSize.isLargeTablet ? ScreenSize.widthPercent(25) : 
@@ -675,7 +727,7 @@ class CheckoutScreen extends StatelessWidget {
                 SizedBox(width: ScreenSize.spacingSmall),
                 Expanded(
                   child: Text(
-                    coupon['code'] as String,
+                    coupon['code']?.toString() ?? '',
                     style: TextStyle(
                       fontSize: ScreenSize.textSmall,
                       fontWeight: FontWeight.bold,
@@ -689,7 +741,7 @@ class CheckoutScreen extends StatelessWidget {
             SizedBox(height: ScreenSize.spacingSmall),
             Flexible(
               child: Text(
-                coupon['description'] as String? ?? '',
+                coupon['description']?.toString() ?? '',
                 style: TextStyle(
                   fontSize: ScreenSize.textSmall,
                   color: AppColors.textSecondary,
@@ -700,7 +752,7 @@ class CheckoutScreen extends StatelessWidget {
             ),
             SizedBox(height: ScreenSize.spacingSmall),
             Text(
-              'Save \$${(coupon['discount'] is int ? (coupon['discount'] as int).toDouble() : (coupon['discount'] as double? ?? 0.0)).toStringAsFixed(2)}',
+              'Save \$${CheckoutController.toDouble(coupon['discount']).toStringAsFixed(2)}',
               style: TextStyle(
                 fontSize: ScreenSize.textMedium,
                 fontWeight: FontWeight.bold,
@@ -811,11 +863,12 @@ class CheckoutScreen extends StatelessWidget {
   }
   
   Future<void> _handlePlaceOrder(CheckoutController controller) async {
+    if (controller.items.isEmpty) {
+      Get.snackbar('Error', 'Your cart is empty.');
+      return;
+    }
     final order = await controller.placeOrder();
     if (order != null) {
-      // Navigate to order confirmation
-      // Use offNamed to replace checkout screen but keep navigation stack
-      // This allows back button to work properly from order confirmation
       Get.offNamed('/order-confirmation', arguments: order);
     }
   }

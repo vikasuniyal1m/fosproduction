@@ -1,0 +1,26 @@
+# Allow access to PHP files
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /api/
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+</IfModule>
+
+<FilesMatch "\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # CORS is handled in config.php (origin allow-list)
+    Header unset Access-Control-Allow-Origin
+</IfModule>
+
+Options -Indexes
+
+# Block access to env / logs if under web root mistakenly
+<FilesMatch "^\.env">
+    Require all denied
+</FilesMatch>

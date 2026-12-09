@@ -1,0 +1,23 @@
+{
+    "name": "ecommerce/chatbot",
+    "description": "E-commerce Chatbot with OpenAI Integration",
+    "type": "project",
+    "require": {
+        "php": ">=7.4",
+        "openai-php/client": "^0.18.0",
+        "symfony/http-client": "^7.3",
+        "nyholm/psr7": "^1.8",
+        "stripe/stripe-php": "^14.0",
+        "phpmailer/phpmailer": "^7.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "api/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
+}

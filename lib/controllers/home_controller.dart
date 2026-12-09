@@ -4,7 +4,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart' as cache;
 import '../services/api_service.dart';
 import '../services/api_endpoints.dart';
 import '../services/location_service.dart';
@@ -12,6 +11,7 @@ import '../widgets/location_selection_dialog.dart';
 import '../utils/screen_size.dart';
 import '../utils/app_colors.dart';
 import '../utils/cache_manager.dart';
+import '../utils/image_cache_service.dart';
 import '../routes/app_routes.dart';
 import '../utils/product_details_navigation.dart';
 import 'wishlist_controller.dart';
@@ -42,6 +42,7 @@ class HomeController extends GetxController {
   final RxList<Map<String, dynamic>> collectiblesProducts = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> cartoonLineProducts = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> stickerProducts = <Map<String, dynamic>>[].obs;
+  final RxList<Map<String, dynamic>> apparelProducts = <Map<String, dynamic>>[].obs;
   
   // New section lists for more content
   final RxList<Map<String, dynamic>> newArrivalsProducts = <Map<String, dynamic>>[].obs;
@@ -144,6 +145,11 @@ class HomeController extends GetxController {
         stickerProducts.value = _normalizeCachedProducts(cachedStickers);
       }
 
+      final cachedApparel = CacheManager.getData<List>('home_apparel_products');
+      if (cachedApparel != null) {
+        apparelProducts.value = _normalizeCachedProducts(cachedApparel);
+      }
+
       final cachedNewArrivals = CacheManager.getData<List>('home_new_arrivals_products');
       if (cachedNewArrivals != null) {
         newArrivalsProducts.value = _normalizeCachedProducts(cachedNewArrivals);
@@ -202,6 +208,7 @@ class HomeController extends GetxController {
       CacheManager.saveData('home_collectibles_products', collectiblesProducts.toList());
       CacheManager.saveData('home_cartoon_line_products', cartoonLineProducts.toList());
       CacheManager.saveData('home_sticker_products', stickerProducts.toList());
+      CacheManager.saveData('home_apparel_products', apparelProducts.toList());
       CacheManager.saveData('home_new_arrivals_products', newArrivalsProducts.toList());
       CacheManager.saveData('home_budget_products', budgetProducts.toList());
       CacheManager.saveData('home_media_showcase_products', mediaShowcaseProducts.toList());
@@ -266,67 +273,167 @@ class HomeController extends GetxController {
     }
   }
   
-  /// Load all home screen data - OPTIMIZED: Load in parallel for faster performance
+  /// Load home screen — prefer 1-call home/feed.php, fallback to legacy parallel APIs
   Future<void> loadHomeData({bool silent = false}) async {
     if (!silent && !hasEverLoaded.value) {
       isLoading.value = true;
       update();
     }
     try {
-      // Prepare list of futures
-      List<Future> futures = [
-        loadCategories(),
-        loadBanners(),
-        loadFeaturedProducts(),
-        loadDiscountedProducts(),
-        loadTopRatedProducts(),
-        loadDigitalProducts(),
-        loadProducts(),
-        // Category-specific sections
-        loadCategoryProducts(13, homeDecorProducts),   // Video
-        loadCategoryProducts(12, healthProducts),      // Audio
-        loadCategoryProducts(15, stationeryProducts),  // Sticker
-        loadCategoryProducts(13, collectiblesProducts), // Video
-        loadCategoryProducts(12, cartoonLineProducts),  // Audio
-        loadCategoryProducts(15, stickerProducts),       // Sticker
-        // New sections
-        loadNewArrivals(),
-        loadBudgetProducts(50.0),
-        // Load real-time counts
+      final feedOk = await _loadHomeFeed();
+      if (!feedOk) {
+        await Future.wait([
+          loadCategories(),
+          loadBanners(),
+          loadFeaturedProducts(),
+          loadDiscountedProducts(),
+          loadTopRatedProducts(),
+          loadDigitalProducts(),
+          loadProducts(),
+          loadCategoryProductsForTargets(13, [homeDecorProducts, collectiblesProducts]),
+          loadCategoryProductsForTargets(12, [healthProducts, cartoonLineProducts]),
+          loadCategoryProductsForTargets(15, [stationeryProducts, stickerProducts]),
+          loadCategoryProductsForTargets(1, [apparelProducts]),
+          loadNewArrivals(),
+          loadBudgetProducts(50.0),
+        ], eagerError: false);
+      }
+
+      final side = <Future>[
         loadActiveOrdersCount(),
         loadReferralCount(),
       ];
-      
-      // Add wishlist loading if user is logged in
       if (CacheManager.isLoggedIn()) {
-        if (Get.isRegistered<WishlistController>()) {
-          final wishlistController = Get.find<WishlistController>();
-          futures.add(wishlistController.loadWishlist());
-        } else {
-          final wishlistController = Get.put(WishlistController());
-          futures.add(wishlistController.loadWishlist());
+        if (!Get.isRegistered<WishlistController>()) {
+          Get.put(WishlistController());
         }
+        side.add(Get.find<WishlistController>().loadWishlist());
       }
-      
-      // Load all data in parallel instead of sequentially for much faster loading
-      await Future.wait(futures, eagerError: false);
+      await Future.wait(side, eagerError: false);
 
       rebuildMediaShowcase();
-
-      // Save loaded data to local cache
       saveAllToCache();
+      _prefetchHomeImages();
     } catch (e) {
-      // Log error but don't show snackbar immediately - let user see partial data
-      print('Error loading home data: $e');
-      // Only show error if critical data failed
       if (categories.isEmpty && banners.isEmpty) {
         ApiService.showErrorSnackbar(e);
       }
     } finally {
       _markLoadedIfNeeded();
       isLoading.value = false;
-      update(); // Update GetBuilder if used
-      print('Home data loading completed. Categories: ${categories.length}, Banners: ${banners.length}, Products: ${products.length}');
+      update();
+    }
+  }
+
+  void _prefetchHomeImages() {
+    ImageCacheService.prefetchProducts([
+      ...featuredProducts,
+      ...discountedProducts,
+      ...topRatedProducts,
+      ...newArrivalsProducts,
+      ...digitalProducts,
+      ...products,
+      ...apparelProducts,
+      ...stickerProducts,
+    ], limit: 48);
+    ImageCacheService.prefetch(
+      categories.map((c) => c['image']?.toString()),
+      limit: 20,
+    );
+  }
+
+  /// Called during splash so home data + above-the-fold images are warm before home opens.
+  Future<void> warmUpForSplash() async {
+    if (!hasDisplayableContent) {
+      await loadHomeData().timeout(
+        const Duration(milliseconds: 2500),
+        onTimeout: () {},
+      );
+    }
+    final topUrls = <String?>[
+      ...banners.take(4).map((b) => b['image']?.toString()),
+      ...categories.take(8).map((c) => c['image']?.toString()),
+      ...featuredProducts.take(6).map((p) => p['image']?.toString()),
+      ...products.take(6).map((p) => p['image']?.toString()),
+      ...apparelProducts.take(4).map((p) => p['image']?.toString()),
+    ];
+    await ImageCacheService.prefetchAndWait(topUrls, limit: 20);
+  }
+
+  /// Single aggregate home API. Returns false if unavailable so caller can fallback.
+  Future<bool> _loadHomeFeed() async {
+    try {
+      final response = await _apiService.get(
+        ApiEndpoints.homeFeed,
+        queryParameters: {
+          'limit': '10',
+          'category_ids': '13,12,15,1',
+          'budget_max': '50',
+        },
+      );
+      final data = ApiService.handleResponse(response);
+
+      final bannersList = data['banners'] ?? [];
+      banners.value = (bannersList as List).map((b) {
+        final m = Map<String, dynamic>.from(b as Map);
+        return <String, dynamic>{
+          'id': m['id'],
+          'image': m['image']?.toString() ?? '',
+          'title': m['title']?.toString() ?? '',
+          'description': m['description']?.toString() ?? '',
+          'link_url': m['link_url']?.toString() ?? '',
+          'link_text': m['link_text']?.toString() ?? 'Shop Now',
+        };
+      }).toList();
+
+      final cats = data['categories'] ?? [];
+      final mapped = (cats as List).map((cat) {
+        final c = Map<String, dynamic>.from(cat as Map);
+        return <String, dynamic>{
+          'id': c['id'],
+          'name': c['name'] ?? '',
+          'icon': c['icon'] ?? '📦',
+          'image': c['image'] ?? '',
+          'product_count': c['product_count'] ?? 0,
+        };
+      }).toList();
+      categories.value = [
+        {'id': 0, 'name': 'All', 'icon': '🛍️'},
+        ...mapped,
+      ];
+
+      List<Map<String, dynamic>> mapProducts(dynamic raw) {
+        final list = raw is List ? raw : <dynamic>[];
+        return list
+            .map((p) => _formatProduct(Map<String, dynamic>.from(p as Map)))
+            .toList();
+      }
+
+      featuredProducts.value = mapProducts(data['featured']);
+      discountedProducts.value = mapProducts(data['discounted']);
+      topRatedProducts.value = mapProducts(data['top_rated']);
+      newArrivalsProducts.value = mapProducts(data['new_arrivals']);
+      digitalProducts.value = mapProducts(data['digital']);
+      products.value = mapProducts(data['products']);
+      budgetProducts.value = mapProducts(data['budget']);
+
+      final byCat = data['by_category'];
+      if (byCat is Map) {
+        final c13 = mapProducts(byCat['13'] ?? byCat[13]);
+        final c12 = mapProducts(byCat['12'] ?? byCat[12]);
+        final c15 = mapProducts(byCat['15'] ?? byCat[15]);
+        final c1 = mapProducts(byCat['1'] ?? byCat[1]);
+        homeDecorProducts.value = List<Map<String, dynamic>>.of(c13);
+        collectiblesProducts.value = List<Map<String, dynamic>>.of(c13);
+        healthProducts.value = List<Map<String, dynamic>>.of(c12);
+        cartoonLineProducts.value = List<Map<String, dynamic>>.of(c12);
+        stationeryProducts.value = List<Map<String, dynamic>>.of(c15);
+        stickerProducts.value = List<Map<String, dynamic>>.of(c15);
+        apparelProducts.value = List<Map<String, dynamic>>.of(c1);
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
   
@@ -490,6 +597,7 @@ class HomeController extends GetxController {
           'name': catMap['name'] ?? '',
           'icon': catMap['icon'] ?? '📦',
           'image': catMap['image'] ?? '',
+          'product_count': catMap['product_count'] ?? 0,
         };
       }).toList();
       
@@ -598,54 +706,19 @@ class HomeController extends GetxController {
     }
   }
   
-  /// Load digital products only (instant download after payment)
+  /// Load digital products via dedicated endpoint
   Future<void> loadDigitalProducts() async {
     try {
-      print('=== HomeController.loadDigitalProducts ===');
-      
-      // Use regular products API to get digital products
-      print('Loading from regular products API...');
       final response = await _apiService.get(
-        ApiEndpoints.productsList,
-        queryParameters: {'limit': '50'}, // Load more products to find digital ones
+        ApiEndpoints.digitalProducts,
+        queryParameters: {'limit': '20'},
       );
       final data = ApiService.handleResponse(response);
       final productsList = data['products'] ?? [];
-      
-      print('Total products from API: ${productsList.length}');
-      
-      // Filter digital products
-      final digitalProductsList = productsList.where((p) => 
-        p['is_digital'] == true || p['is_digital'] == 1
-      ).toList();
-      
-      print('Digital products found: ${digitalProductsList.length}');
-      
-      // Check for media types
-      final videoProducts = digitalProductsList.where((p) => 
-        p['media_type']?.toString().toLowerCase() == 'video'
-      ).toList();
-      final audioProducts = digitalProductsList.where((p) => 
-        p['media_type']?.toString().toLowerCase() == 'audio'
-      ).toList();
-      print('Video products found: ${videoProducts.length}');
-      print('Audio products found: ${audioProducts.length}');
-      
-      // Print first few digital products for debugging
-      if (digitalProductsList.isNotEmpty) {
-        print('First digital product details:');
-        print('  ID: ${digitalProductsList.first['id']}');
-        print('  Name: ${digitalProductsList.first['name']}');
-        print('  is_digital: ${digitalProductsList.first['is_digital']}');
-        print('  media_type: ${digitalProductsList.first['media_type']}');
-        print('  category_id: ${digitalProductsList.first['category_id']}');
-      }
-      
-      digitalProducts.value = (digitalProductsList as List).map((product) => _formatProduct(Map<String, dynamic>.from(product))).toList();
-      print('Formatted digital products: ${digitalProducts.length} items');
-      print('====================================');
+      digitalProducts.value = (productsList as List)
+          .map((product) => _formatProduct(Map<String, dynamic>.from(product)))
+          .toList();
     } catch (e) {
-      print('Error loading digital products: $e');
       if (digitalProducts.isEmpty) {
         digitalProducts.value = [];
       }
@@ -673,6 +746,13 @@ class HomeController extends GetxController {
   
   /// Load products for a specific category (used for home screen showcases)
   Future<void> loadCategoryProducts(int categoryId, RxList<Map<String, dynamic>> targetList) async {
+    await loadCategoryProductsForTargets(categoryId, [targetList]);
+  }
+
+  Future<void> loadCategoryProductsForTargets(
+    int categoryId,
+    List<RxList<Map<String, dynamic>>> targetLists,
+  ) async {
     try {
       print('=== HomeController.loadCategoryProducts ===');
       print('Loading category products for categoryId: $categoryId');
@@ -695,12 +775,19 @@ class HomeController extends GetxController {
       ).toList();
       print('Digital products found in category: ${digitalProducts.length}');
       
-      targetList.value = (productsList as List).map((product) => _formatProduct(Map<String, dynamic>.from(product))).toList();
-      print('Formatted products in targetList: ${targetList.length} items');
+      final formattedProducts = (productsList as List)
+          .map((product) => _formatProduct(Map<String, dynamic>.from(product)))
+          .toList();
+      for (final targetList in targetLists) {
+        targetList.value = List<Map<String, dynamic>>.of(formattedProducts);
+      }
+      print('Formatted products in targetLists: ${formattedProducts.length} items');
       print('=====================================');
     } catch (e) {
       print('Error loading category products: $e');
-      targetList.value = [];
+      for (final targetList in targetLists) {
+        targetList.value = [];
+      }
     }
   }
 
@@ -730,15 +817,19 @@ class HomeController extends GetxController {
   /// Load Budget Products (items under a certain price)
   Future<void> loadBudgetProducts(double maxPrice) async {
     try {
-      final response = await _apiService.get(ApiEndpoints.productsList, queryParameters: {'limit': '50'});
+      final response = await _apiService.get(
+        ApiEndpoints.productsList,
+        queryParameters: {
+          'limit': '10',
+          'max_price': maxPrice.toString(),
+          'sort': 'price_low',
+        },
+      );
       final data = ApiService.handleResponse(response);
       final list = data['products'] ?? [];
-      final formatted = (list as List).map((p) => _formatProduct(Map<String, dynamic>.from(p))).toList();
-      budgetProducts.value = formatted.where((p) {
-        final price = p['sale_price'] ?? p['price'] ?? 0.0;
-        final numericPrice = price is double ? price : double.tryParse(price.toString()) ?? 0.0;
-        return numericPrice > 0 && numericPrice <= maxPrice;
-      }).take(10).toList();
+      budgetProducts.value = (list as List)
+          .map((p) => _formatProduct(Map<String, dynamic>.from(p)))
+          .toList();
     } catch (e) {
       budgetProducts.value = [];
     }
@@ -836,12 +927,14 @@ class HomeController extends GetxController {
     final bool isDigital = product['is_digital'] == true || product['is_digital'] == 1;
     String mediaType = product['media_type']?.toString() ?? '';
     
-    // Extract banner URL for digital products
+    // Extract banner URL for digital products (fallback to image / banner_* gallery)
     String bannerUrl = '';
-    if (isDigital && product['banner'] != null) {
-      bannerUrl = product['banner'].toString();
-      if (bannerUrl.isNotEmpty) {
-        bannerUrl = _getImageUrl(bannerUrl);
+    if (isDigital) {
+      final rawBanner = product['banner']?.toString() ?? '';
+      if (rawBanner.isNotEmpty) {
+        bannerUrl = _getImageUrl(rawBanner);
+      } else if (imageUrl.isNotEmpty) {
+        bannerUrl = imageUrl;
       }
     }
     
@@ -863,18 +956,6 @@ class HomeController extends GetxController {
         }
       }
     }
-    
-    // Debug print to check formatted data
-    print('=== HomeController._formatProduct ===');
-    print('Product ID: ${product['id']}');
-    print('Original is_digital: ${product['is_digital']} (type: ${product['is_digital'].runtimeType})');
-    print('Original media_type: ${product['media_type']} (type: ${product['media_type'].runtimeType})');
-    print('Category name: ${product['category']?['name']}');
-    print('Detected is_digital: $isDigital');
-    print('Detected media_type: $mediaType');
-    print('Banner URL: $bannerUrl');
-    print('Video URL: $videoUrl');
-    print('================================');
     
     final Map<String, dynamic> formattedProduct = {
       'id': product['id'],
@@ -1153,41 +1234,6 @@ class HomeController extends GetxController {
     }
     final item = preview ?? findProductById(id);
     ProductDetailsNavigation.go(id: id, preview: item);
-    if (item != null) {
-      _prefetchProductImages(item);
-    }
-  }
-
-  /// Prefetch product images for faster loading
-  Future<void> _prefetchProductImages(Map<String, dynamic> product) async {
-    try {
-      final images = <String>[];
-
-      // Add main image
-      if (product['image'] != null && product['image'].toString().isNotEmpty) {
-        images.add(_getImageUrl(product['image'].toString()));
-      }
-
-      // Add additional images from images array
-      if (product['images'] != null && product['images'] is List) {
-        for (var img in product['images']) {
-          if (img != null && img.toString().isNotEmpty) {
-            images.add(_getImageUrl(img.toString()));
-          }
-        }
-      }
-
-      // Prefetch all images using DefaultCacheManager
-      for (var imageUrl in images) {
-        try {
-          await cache.DefaultCacheManager().getSingleFile(imageUrl);
-        } catch (e) {
-          print('[HomeController] Failed to prefetch image: $imageUrl, error: $e');
-        }
-      }
-    } catch (e) {
-      print('[HomeController] Error prefetching images: $e');
-    }
   }
   
   /// Navigate to search
@@ -1463,18 +1509,14 @@ class HomeController extends GetxController {
         activeOrdersCount.value = 0;
         return;
       }
-      
+
       final response = await _apiService.get(ApiEndpoints.ordersList);
-      ApiService.handleResponse(response);
-      
-      if (response.data['success'] == true) {
-        final orders = response.data['data'] as List? ?? [];
-        // Count all orders (digital and physical)
-        activeOrdersCount.value = orders.length;
-      }
+      final data = ApiService.handleResponse(response);
+      final raw = data['orders'] ?? data['items'] ?? data;
+      final orders = raw is List ? raw : <dynamic>[];
+      activeOrdersCount.value = orders.length;
     } catch (e) {
       // Keep previous count on error
-      print('Error loading orders count: $e');
     }
   }
 
@@ -1761,4 +1803,3 @@ class _SortOption extends StatelessWidget {
     );
   }
 }
-

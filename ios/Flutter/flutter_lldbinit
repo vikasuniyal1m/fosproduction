@@ -1,0 +1,16 @@
+# Flutter LLDB Init File
+# This file is required for Flutter debug mode on iOS 26+
+# It configures LLDB for Flutter debugging
+
+settings set target.inline-breakpoint-strategy always
+settings set target.process.thread.step-avoid-regexp ^$
+
+# Load Flutter-specific LLDB modules
+command script import lldb.formatters.dart
+command script import lldb.dart_commands
+
+# Set up print formatting for Dart objects
+type summary add --regex --category "Flutter" --summary-string "${var DartString}" "Dart.*String"
+
+# Enable better Dart debugging
+settings set target.process.thread.step-out-of-function avoid

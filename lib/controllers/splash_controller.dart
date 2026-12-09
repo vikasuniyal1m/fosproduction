@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import '../routes/app_routes.dart';
 import '../utils/cache_manager.dart';
+import '../utils/getx_registry.dart';
 
 /// Splash Controller
 /// Handles splash screen logic and navigation
@@ -41,7 +42,9 @@ class SplashController extends GetxController {
       print('Splash: userToken exists = ${userToken != null && userToken.isNotEmpty}');
       
       if ((isLoggedIn && userToken != null && userToken.isNotEmpty) || isGuestMode) {
-        // User is authenticated or browsing as guest, navigate to home
+        // Warm home data + top images before opening Home so it renders ready
+        await GetXRegistry.home().warmUpForSplash();
+        if (!Get.isRegistered<SplashController>()) return;
         print('Splash: Navigating to Home (isLoggedIn=$isLoggedIn, isGuestMode=$isGuestMode)');
         AppRoutes.toHome();
       } else {
